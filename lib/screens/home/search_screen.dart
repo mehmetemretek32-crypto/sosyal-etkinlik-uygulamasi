@@ -43,14 +43,27 @@ class _SearchScreenState extends State<SearchScreen> {
   ];
 
   final Set<String> _savedEventIds = {};
+  final Set<String> _joiningEventIds = {};
 
   @override
   void initState() {
     super.initState();
+    _loadSavedEvents();
     _searchController.addListener(() {
       setState(() {
         _searchQuery = _searchController.text.trim();
       });
+    });
+  }
+
+  void _loadSavedEvents() {
+    _eventService.getSavedEventIds(widget.currentUser.uid).listen((ids) {
+      if (mounted) {
+        setState(() {
+          _savedEventIds.clear();
+          _savedEventIds.addAll(ids);
+        });
+      }
     });
   }
 
@@ -60,14 +73,16 @@ class _SearchScreenState extends State<SearchScreen> {
     super.dispose();
   }
 
-  void _toggleSave(String eventId) {
-    setState(() {
-      if (_savedEventIds.contains(eventId)) {
-        _savedEventIds.remove(eventId);
-      } else {
-        _savedEventIds.add(eventId);
-      }
-    });
+  Future<void> _toggleSave(String eventId) async {
+    final isSaved = await _eventService.toggleSaveEvent(widget.currentUser.uid, eventId);
+    if (!mounted) return;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(isSaved ? 'Etkinlik kaydedildi!' : 'Etkinlik kaydedilenlerden çıkarıldı.'),
+        behavior: SnackBarBehavior.floating,
+        duration: const Duration(seconds: 2),
+      ),
+    );
   }
 
   void _shareEvent(EventModel event) {
@@ -79,6 +94,49 @@ class _SearchScreenState extends State<SearchScreen> {
           shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         )
     );
+  }
+
+  Future<void> _handleDirectJoin(EventModel event) async {
+    if (event.isExpired || event.isFull || _joiningEventIds.contains(event.id)) {
+      return;
+    }
+
+    setState(() => _joiningEventIds.add(event.id));
+    try {
+      await _eventService.joinEvent(
+        event.id,
+        widget.currentUser.uid,
+        event.requiresApproval,
+        applicantName: widget.currentUser.fullName,
+      );
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            event.requiresApproval
+                ? 'Katılım isteği gönderildi!'
+                : 'Etkinliğe katıldın!',
+          ),
+          backgroundColor: Colors.green,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(e.toString().replaceFirst('Exception: ', '')),
+          backgroundColor: Colors.red,
+          behavior: SnackBarBehavior.floating,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+        ),
+      );
+    } finally {
+      if (mounted) {
+        setState(() => _joiningEventIds.remove(event.id));
+      }
+    }
   }
 
   // YEREL GÖRSELLER İÇİN GÜVENLİ FONKSİYON
@@ -223,7 +281,14 @@ class _SearchScreenState extends State<SearchScreen> {
                     return matchesSearch && matchesCategory;
                   }).toList();
 
-                  activeEvents.sort((a, b) => a.eventDate.compareTo(b.eventDate));
+                  activeEvents.sort((a, b) {
+                    if (a.isExpired != b.isExpired) {
+                      return a.isExpired ? 1 : -1;
+                    }
+                    return a.isExpired
+                        ? b.eventDate.compareTo(a.eventDate)
+                        : a.eventDate.compareTo(b.eventDate);
+                  });
 
                   if (activeEvents.isEmpty) {
                     return Center(
@@ -269,6 +334,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final isSaved = _savedEventIds.contains(event.id);
     final seatsLeft = event.maxCapacity - event.currentCount;
     final isFull = seatsLeft <= 0;
+    final isExpired = event.isExpired;
 
     // YENİ GÜVENLİ RESİM SEÇİCİ (NoSuchMethodError Çözümü)
     String? imageUrl;
@@ -296,17 +362,21 @@ class _SearchScreenState extends State<SearchScreen> {
                   fit: StackFit.expand,
                   children: [
                     // RESİM GÖSTERİMİ (Güvenli Yöntem)
-                    if (imageUrl != null && imageUrl.startsWith('http'))
-                      Image.network(
-                        imageUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Image.asset(_getImageForCategory(event.category), fit: BoxFit.cover),
-                      )
-                    else
-                      Image.asset(
-                        _getImageForCategory(event.category),
-                        fit: BoxFit.cover,
-                      ),
+                    ColorFiltered(
+                      colorFilter: isExpired
+                          ? const ColorFilter.mode(Colors.grey, BlendMode.saturation)
+                          : const ColorFilter.mode(Colors.transparent, BlendMode.multiply),
+                      child: imageUrl != null && imageUrl.startsWith('http')
+                          ? Image.network(
+                              imageUrl,
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) => Image.asset(_getImageForCategory(event.category), fit: BoxFit.cover),
+                            )
+                          : Image.asset(
+                              _getImageForCategory(event.category),
+                              fit: BoxFit.cover,
+                            ),
+                    ),
 
                     DecoratedBox(
                       decoration: BoxDecoration(
@@ -327,17 +397,31 @@ class _SearchScreenState extends State<SearchScreen> {
                       child: Container(
                         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
                         decoration: BoxDecoration(
-                          color: Colors.black.withOpacity(0.7),
+                          color: isExpired ? Colors.grey.shade800.withValues(alpha: 0.85) : Colors.black.withValues(alpha: 0.7),
                           borderRadius: BorderRadius.circular(20),
-                          border: Border.all(color: Colors.white.withOpacity(0.1)),
+                          border: Border.all(color: Colors.white.withValues(alpha: 0.1)),
                         ),
                         child: Row(
                           children: [
-                            Icon(isFull ? Icons.block_rounded : Icons.info_outline_rounded, color: isFull ? Colors.redAccent : Colors.white, size: 14),
+                            Icon(
+                              isExpired
+                                  ? Icons.schedule_rounded
+                                  : (isFull ? Icons.block_rounded : Icons.info_outline_rounded),
+                              color: isExpired
+                                  ? Colors.grey.shade300
+                                  : (isFull ? Colors.redAccent : Colors.white),
+                              size: 14,
+                            ),
                             const SizedBox(width: 6),
                             Text(
-                              isFull ? 'Dolu' : '$seatsLeft kişilik yer kaldı',
-                              style: const TextStyle(color: Colors.white, fontSize: 12, fontWeight: FontWeight.bold),
+                              isExpired
+                                  ? 'Katılma Süresi Geçti'
+                                  : (isFull ? 'Dolu' : '$seatsLeft kişilik yer kaldı'),
+                              style: TextStyle(
+                                color: isExpired ? Colors.grey.shade200 : Colors.white,
+                                fontSize: 12,
+                                fontWeight: FontWeight.bold,
+                              ),
                             ),
                           ],
                         ),
@@ -372,7 +456,9 @@ class _SearchScreenState extends State<SearchScreen> {
               style: TextStyle(
                 fontSize: 20,
                 fontWeight: FontWeight.w900,
-                color: isDark ? Colors.white : Colors.black,
+                color: isExpired
+                    ? Colors.grey
+                    : (isDark ? Colors.white : Colors.black),
                 letterSpacing: -0.5,
                 height: 1.2,
               ),
@@ -426,10 +512,181 @@ class _SearchScreenState extends State<SearchScreen> {
                 Text(
                   '${event.currentCount} kişi gidiyor',
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87),
-                )
+                ),
               ],
             ),
+
+            const SizedBox(height: 12),
+
+            _buildCardJoinButton(event, isDark),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCardJoinButton(EventModel event, bool isDark) {
+    final isHost = event.hostId == widget.currentUser.uid;
+    final isApproved = event.approvedUserIds.contains(widget.currentUser.uid);
+    final isPending = event.pendingUserIds.contains(widget.currentUser.uid);
+    final isExpired = event.isExpired;
+    final isFull = event.isFull;
+    final isJoining = _joiningEventIds.contains(event.id);
+
+    void openDetails() {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EventDetailScreen(event: event, currentUser: widget.currentUser),
+        ),
+      );
+    }
+
+    if (isHost) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: OutlinedButton.icon(
+          onPressed: openDetails,
+          icon: Icon(Icons.settings_outlined, size: 15, color: _primaryColor),
+          label: Text(
+            'Yönet',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: _primaryColor),
+          ),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            side: BorderSide(color: _primaryColor.withValues(alpha: 0.5)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      );
+    }
+
+    if (isApproved) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: OutlinedButton.icon(
+          onPressed: openDetails,
+          icon: const Icon(Icons.check_circle_rounded, size: 15, color: Colors.green),
+          label: const Text(
+            'Katıldın',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Colors.green),
+          ),
+          style: OutlinedButton.styleFrom(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            side: BorderSide(color: Colors.green.withValues(alpha: 0.5)),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      );
+    }
+
+    if (isExpired) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: ElevatedButton.icon(
+          onPressed: null,
+          icon: Icon(
+            Icons.event_busy_rounded,
+            size: 15,
+            color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+          ),
+          label: Text(
+            'Süresi Geçti',
+            style: TextStyle(
+              fontWeight: FontWeight.w800,
+              fontSize: 13,
+              color: isDark ? Colors.grey.shade400 : Colors.grey.shade600,
+            ),
+          ),
+          style: ElevatedButton.styleFrom(
+            disabledBackgroundColor: isDark ? const Color(0xFF2B2B2B) : Colors.grey.shade300,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      );
+    }
+
+    if (isPending) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: ElevatedButton.icon(
+          onPressed: null,
+          icon: const Icon(Icons.hourglass_top_rounded, size: 15, color: Colors.orange),
+          label: const Text(
+            'Onay Bekleniyor',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Colors.orange),
+          ),
+          style: ElevatedButton.styleFrom(
+            disabledBackgroundColor: isDark ? const Color(0xFF2A241A) : Colors.orange.shade50,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      );
+    }
+
+    if (isFull) {
+      return Align(
+        alignment: Alignment.centerRight,
+        child: ElevatedButton.icon(
+          onPressed: null,
+          icon: Icon(Icons.block_rounded, size: 15, color: Colors.grey.shade600),
+          label: Text(
+            'Kontenjan Doldu',
+            style: TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Colors.grey.shade600),
+          ),
+          style: ElevatedButton.styleFrom(
+            disabledBackgroundColor: isDark ? const Color(0xFF2B2B2B) : Colors.grey.shade300,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            minimumSize: Size.zero,
+            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            elevation: 0,
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
+          ),
+        ),
+      );
+    }
+
+    return Align(
+      alignment: Alignment.centerRight,
+      child: ElevatedButton.icon(
+        onPressed: isJoining ? null : () => _handleDirectJoin(event),
+        icon: isJoining
+            ? const SizedBox(
+                width: 14,
+                height: 14,
+                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+              )
+            : Icon(
+                event.requiresApproval ? Icons.send_rounded : Icons.add_circle_outline_rounded,
+                size: 15,
+                color: Colors.white,
+              ),
+        label: Text(
+          isJoining
+              ? 'İşleniyor...'
+              : (event.requiresApproval ? 'İstek Gönder' : 'Katıl'),
+          style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 13, color: Colors.white),
+        ),
+        style: ElevatedButton.styleFrom(
+          backgroundColor: _primaryColor,
+          disabledBackgroundColor: _primaryColor.withValues(alpha: 0.6),
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+          minimumSize: Size.zero,
+          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          elevation: 0,
+          shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
         ),
       ),
     );

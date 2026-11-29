@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:intl/intl.dart';
 
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
@@ -27,219 +28,105 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
     _loadUser();
-    _checkLocationPermission(); // BAŞLANGIÇTA KONUM İZNİ İSTENECEK
+    _checkLocationPermission();
   }
 
-  // --- KONUM İZNİ KONTROL FONKSİYONU ---
   Future<void> _checkLocationPermission() async {
-    bool serviceEnabled;
-    LocationPermission permission;
+    bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (!serviceEnabled) return;
 
-    serviceEnabled = await Geolocator.isLocationServiceEnabled();
-    if (!serviceEnabled) {
-      return;
-    }
-
-    permission = await Geolocator.checkPermission();
+    LocationPermission permission = await Geolocator.checkPermission();
     if (permission == LocationPermission.denied) {
-      permission = await Geolocator.requestPermission();
-      if (permission == LocationPermission.denied) {
-        return;
-      }
-    }
-
-    if (permission == LocationPermission.deniedForever) {
-      return;
+      await Geolocator.requestPermission();
     }
   }
 
   Future<void> _loadUser() async {
-    try {
-      final user = await _authService.getCurrentUserProfile();
-
-      if (mounted) {
-        setState(() {
-          _currentUser = user;
-          _isLoading = false;
-        });
-      }
-    } catch (e) {
-      if (mounted) {
-        setState(() {
-          _isLoading = false;
-        });
-      }
+    final user = await _authService.getCurrentUserProfile();
+    if (mounted) {
+      setState(() {
+        _currentUser = user;
+        _isLoading = false;
+      });
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
 
-    if (_isLoading) {
+    if (_isLoading || _currentUser == null) {
       return Scaffold(
-        backgroundColor: isDark
-            ? const Color(0xFF151112)
-            : const Color(0xFFF8F5F3),
-        body: Center(
-          child: CircularProgressIndicator(
-            color: _primaryColor,
-          ),
-        ),
-      );
-    }
-
-    if (_currentUser == null) {
-      return const Scaffold(
-        body: Center(
-          child: Text('Kullanıcı bilgileri yüklenemedi.'),
-        ),
+        backgroundColor: isDark ? const Color(0xFF151112) : const Color(0xFFF8F5F3),
+        body: Center(child: CircularProgressIndicator(color: _primaryColor)),
       );
     }
 
     return Scaffold(
-      backgroundColor: isDark
-          ? const Color(0xFF151112)
-          : const Color(0xFFF8F5F3),
+      backgroundColor: isDark ? const Color(0xFF151112) : const Color(0xFFF8F5F3),
       body: SafeArea(
         child: StreamBuilder<List<EventModel>>(
           stream: _eventService.getOpenEvents(),
           builder: (context, snapshot) {
             if (snapshot.hasError) {
-              return Center(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
-                  child: Text(
-                    'Etkinlikler yüklenirken hata oluştu:\n${snapshot.error}',
-                    textAlign: TextAlign.center,
-                    style: TextStyle(
-                      color: isDark ? Colors.white : Colors.black87,
-                    ),
-                  ),
-                ),
-              );
+              return Center(child: Text('Etkinlikler yüklenirken bir hata oluştu.', style: TextStyle(color: isDark ? Colors.white70 : Colors.black87)));
             }
 
             if (!snapshot.hasData) {
-              return Center(
-                child: CircularProgressIndicator(
-                  color: _primaryColor,
-                ),
-              );
+              return Center(child: CircularProgressIndicator(color: _primaryColor));
             }
 
             final now = DateTime.now();
 
-            final myEvents = snapshot.data!.where((event) {
-              return event.hostId == _currentUser!.uid ||
-                  event.approvedUserIds.contains(_currentUser!.uid);
+            final myActiveEvents = snapshot.data!.where((event) {
+              final isMyEvent = event.hostId == _currentUser!.uid || event.approvedUserIds.contains(_currentUser!.uid);
+              final isOngoing = !event.eventDate.isBefore(now);
+              return isMyEvent && isOngoing;
             }).toList();
 
-            final upcomingEvents = myEvents.where((event) {
-              return !event.eventDate.isBefore(now);
-            }).toList();
-
-            final pastEvents = myEvents.where((event) {
-              return event.eventDate.isBefore(now);
-            }).toList();
-
-            upcomingEvents.sort(
-                  (a, b) => a.eventDate.compareTo(b.eventDate),
-            );
-
-            pastEvents.sort(
-                  (a, b) => b.eventDate.compareTo(a.eventDate),
-            );
+            myActiveEvents.sort((a, b) => a.eventDate.compareTo(b.eventDate));
 
             return RefreshIndicator(
               color: _primaryColor,
               onRefresh: () async {
                 setState(() {});
-                await Future.delayed(
-                  const Duration(milliseconds: 500),
-                );
+                await Future.delayed(const Duration(milliseconds: 500));
               },
               child: ListView(
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(
-                  20,
-                  16,
-                  20,
-                  35,
-                ),
+                padding: const EdgeInsets.fromLTRB(20, 16, 20, 35),
                 children: [
                   _buildTopBar(isDark),
-
                   const SizedBox(height: 24),
-
                   _buildWelcomeSection(isDark),
-
                   const SizedBox(height: 24),
 
-                  if (upcomingEvents.isNotEmpty)
-                    _buildFeaturedEvent(
-                      upcomingEvents.first,
-                      isDark,
-                    ),
+                  if (myActiveEvents.isNotEmpty)
+                    _buildFeaturedEvent(myActiveEvents.first, isDark),
 
-                  if (upcomingEvents.isNotEmpty)
+                  if (myActiveEvents.isNotEmpty)
                     const SizedBox(height: 30),
 
                   _buildSectionTitle(
-                    title: 'Yaklaşan Etkinlikler',
-                    subtitle: upcomingEvents.isEmpty
-                        ? 'Henüz katıldığın bir etkinlik yok'
-                        : '${upcomingEvents.length} etkinlik seni bekliyor',
+                    title: 'Mevcut Etkinliklerim',
+                    subtitle: myActiveEvents.isEmpty
+                        ? 'Şu anda katıldığın veya düzenlediğin aktif bir etkinlik yok'
+                        : '${myActiveEvents.length} aktif etkinliğin bulunuyor',
                     isDark: isDark,
                   ),
 
                   const SizedBox(height: 14),
 
-                  if (upcomingEvents.isEmpty)
+                  if (myActiveEvents.isEmpty)
                     _buildEmptyState(
-                      message: 'Yaklaşan bir etkinliğin yok.',
-                      subtitle:
-                      'Keşfet bölümünden yeni etkinliklere göz atabilirsin.',
-                      icon: Icons.explore_outlined,
+                      message: 'Aktif bir etkinliğin bulunmuyor.',
+                      subtitle: 'Keşfet bölümünden yeni etkinliklere katılabilir veya kendin oluşturabilirsin.',
+                      icon: Icons.event_available_outlined,
                       isDark: isDark,
                     )
                   else
-                    ...upcomingEvents.map(
-                          (event) => _buildModernEventCard(
-                        event,
-                        isDark,
-                        false,
-                      ),
-                    ),
-
-                  const SizedBox(height: 32),
-
-                  _buildSectionTitle(
-                    title: 'Önceden Katıldıklarım',
-                    subtitle: pastEvents.isEmpty
-                        ? 'Henüz tamamlanan etkinlik yok'
-                        : '${pastEvents.length} geçmiş etkinlik',
-                    isDark: isDark,
-                  ),
-
-                  const SizedBox(height: 14),
-
-                  if (pastEvents.isEmpty)
-                    _buildEmptyState(
-                      message: 'Geçmiş etkinliğin bulunmuyor.',
-                      subtitle:
-                      'Katıldığın etkinlikler burada görünecek.',
-                      icon: Icons.history_rounded,
-                      isDark: isDark,
-                    )
-                  else
-                    ...pastEvents.map(
-                          (event) => _buildModernEventCard(
-                        event,
-                        isDark,
-                        true,
-                      ),
+                    ...myActiveEvents.map(
+                          (event) => _buildModernEventCard(event, isDark),
                     ),
                 ],
               ),
@@ -252,67 +139,34 @@ class _HomeScreenState extends State<HomeScreen> {
 
   Widget _buildTopBar(bool isDark) {
     return Row(
+      mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.all(10),
+              decoration: BoxDecoration(color: _primaryColor.withOpacity(0.1), borderRadius: BorderRadius.circular(14)),
+              child: Icon(Icons.school_rounded, color: _primaryColor, size: 22),
+            ),
+            const SizedBox(width: 12),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Cumhuriyet Üniversitesi', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: isDark ? Colors.white : Colors.black87)),
+                Text('Sosyal Kampüs', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: isDark ? Colors.white54 : Colors.grey.shade600)),
+              ],
+            ),
+          ],
+        ),
         Container(
-          width: 48,
-          height: 48,
-          decoration: BoxDecoration(
-            color: _primaryColor,
-            borderRadius: BorderRadius.circular(15),
-            boxShadow: [
-              BoxShadow(
-                color: _primaryColor.withOpacity(0.22),
-                blurRadius: 12,
-                offset: const Offset(0, 5),
-              ),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(color: Colors.green.withOpacity(0.12), borderRadius: BorderRadius.circular(20)),
+          child: Row(
+            children: [
+              Container(width: 8, height: 8, decoration: const BoxDecoration(color: Colors.green, shape: BoxShape.circle)),
+              const SizedBox(width: 6),
+              const Text('Kampüs Aktif', style: TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: Colors.green)),
             ],
-          ),
-          child: const Center(
-            child: Text(
-              '4',
-              style: TextStyle(
-                color: Colors.white,
-                fontSize: 23,
-                fontWeight: FontWeight.w800,
-              ),
-            ),
-          ),
-        ),
-
-        const SizedBox(width: 12),
-
-        Expanded(
-          child: Text(
-            'dördünCü',
-            style: TextStyle(
-              fontSize: 21,
-              fontWeight: FontWeight.w800,
-              letterSpacing: -0.5,
-              color: isDark ? Colors.white : const Color(0xFF252329),
-            ),
-          ),
-        ),
-
-        Container(
-          width: 44,
-          height: 44,
-          decoration: BoxDecoration(
-            color: isDark
-                ? const Color(0xFF241C1D)
-                : Colors.white,
-            shape: BoxShape.circle,
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withOpacity(0.08)
-                  : Colors.black.withOpacity(0.05),
-            ),
-          ),
-          child: Icon(
-            Icons.notifications_none_rounded,
-            color: isDark
-                ? Colors.white
-                : const Color(0xFF252329),
-            size: 23,
           ),
         ),
       ],
@@ -320,677 +174,199 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Widget _buildWelcomeSection(bool isDark) {
-    final firstName =
-        _currentUser!.fullName.trim().split(' ').first;
-
+    final firstName = _currentUser!.fullName.trim().split(' ').first;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Merhaba, $firstName 👋',
-          style: TextStyle(
-            fontSize: 29,
-            height: 1.1,
-            fontWeight: FontWeight.w800,
-            letterSpacing: -0.8,
-            color: isDark ? Colors.white : const Color(0xFF201D20),
-          ),
-        ),
-        const SizedBox(height: 9),
-        Text(
-          'Bugün seni hangi etkinlik bekliyor?',
-          style: TextStyle(
-            fontSize: 15,
-            color: isDark
-                ? Colors.white.withOpacity(0.62)
-                : const Color(0xFF777277),
-            fontWeight: FontWeight.w500,
-          ),
-        ),
+        Text('Merhaba, $firstName 👋', style: TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: isDark ? Colors.white : Colors.black87, letterSpacing: -0.5)),
+        const SizedBox(height: 6),
+        Text('Bugün kampüste senin için neler var göz at!', style: TextStyle(fontSize: 14, color: isDark ? Colors.white60 : Colors.grey.shade600, height: 1.3)),
       ],
     );
   }
 
-  Widget _buildFeaturedEvent(
-      EventModel event,
-      bool isDark,
-      ) {
-    return GestureDetector(
-      onTap: () => _openEvent(event),
-      child: Container(
-        height: 245,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(27),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(
-                isDark ? 0.25 : 0.12,
-              ),
-              blurRadius: 22,
-              offset: const Offset(0, 10),
-            ),
-          ],
-        ),
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(27),
-          child: Stack(
-            fit: StackFit.expand,
-            children: [
-              _buildEventImage(
-                event,
-                height: 245,
-              ),
-
-              DecoratedBox(
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.transparent,
-                      Colors.black.withOpacity(0.08),
-                      Colors.black.withOpacity(0.82),
-                    ],
-                  ),
-                ),
-              ),
-
-              Positioned(
-                top: 16,
-                left: 16,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 7,
-                  ),
-                  decoration: BoxDecoration(
-                    color: Colors.white.withOpacity(0.94),
-                    borderRadius: BorderRadius.circular(20),
-                  ),
-                  child: Text(
-                    event.category.isEmpty
-                        ? 'ETKİNLİK'
-                        : event.category.toUpperCase(),
-                    style: TextStyle(
-                      color: _primaryColor,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w800,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                ),
-              ),
-
-              Positioned(
-                top: 16,
-                right: 16,
-                child: Container(
-                  width: 42,
-                  height: 42,
-                  decoration: BoxDecoration(
-                    color: Colors.black.withOpacity(0.25),
-                    shape: BoxShape.circle,
-                  ),
-                  child: const Icon(
-                    Icons.arrow_outward_rounded,
-                    color: Colors.white,
-                    size: 20,
-                  ),
-                ),
-              ),
-
-              Positioned(
-                left: 20,
-                right: 20,
-                bottom: 18,
-                child: Column(
-                  crossAxisAlignment:
-                  CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      event.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 23,
-                        height: 1.05,
-                        fontWeight: FontWeight.w800,
-                        letterSpacing: -0.5,
-                      ),
-                    ),
-
-                    const SizedBox(height: 10),
-
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.location_on_rounded,
-                          color: Colors.white,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 4),
-                        Expanded(
-                          child: Text(
-                            event.locationName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              color: Colors.white,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w500,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    const SizedBox(height: 7),
-
-                    Row(
-                      children: [
-                        const Icon(
-                          Icons.calendar_month_rounded,
-                          color: Colors.white,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          _formatDate(event.eventDate),
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                        const SizedBox(width: 16),
-                        const Icon(
-                          Icons.people_alt_rounded,
-                          color: Colors.white,
-                          size: 16,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${event.currentCount}/${event.maxCapacity}',
-                          style: const TextStyle(
-                            color: Colors.white,
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
-  Widget _buildSectionTitle({
-    required String title,
-    required String subtitle,
-    required bool isDark,
-  }) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.end,
+  Widget _buildSectionTitle({required String title, required String subtitle, required bool isDark}) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment:
-            CrossAxisAlignment.start,
-            children: [
-              Text(
-                title,
-                style: TextStyle(
-                  fontSize: 21,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.4,
-                  color: isDark
-                      ? Colors.white
-                      : const Color(0xFF252329),
-                ),
-              ),
-              const SizedBox(height: 4),
-              Text(
-                subtitle,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  color: isDark
-                      ? Colors.white.withOpacity(0.5)
-                      : Colors.grey.shade600,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
+        Text(title, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: isDark ? Colors.white : Colors.black87, letterSpacing: -0.3)),
+        const SizedBox(height: 4),
+        Text(subtitle, style: TextStyle(fontSize: 13, color: isDark ? Colors.white54 : Colors.grey.shade600)),
       ],
     );
   }
 
-  Widget _buildModernEventCard(
-      EventModel event,
-      bool isDark,
-      bool isPast,
-      ) {
-    return GestureDetector(
-      onTap: () => _openEvent(event),
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 14),
-        decoration: BoxDecoration(
-          color: isDark
-              ? const Color(0xFF211A1B)
-              : Colors.white,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: isDark
-                ? Colors.white.withOpacity(0.05)
-                : Colors.black.withOpacity(0.045),
-          ),
-          boxShadow: [
-            if (!isDark)
-              BoxShadow(
-                color: Colors.black.withOpacity(0.045),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-          ],
-        ),
-        child: Padding(
-          padding: const EdgeInsets.all(10),
-          child: Row(
-            children: [
-              SizedBox(
-                width: 102,
-                height: 106,
-                child: ClipRRect(
+  Widget _buildFeaturedEvent(EventModel event, bool isDark) {
+    return Container(
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF241C1D) : Colors.white,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05)),
+        boxShadow: [
+          if (!isDark) BoxShadow(color: Colors.black.withOpacity(0.04), blurRadius: 15, offset: const Offset(0, 6)),
+        ],
+      ),
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EventDetailScreen(event: event, currentUser: _currentUser!))),
+          borderRadius: BorderRadius.circular(24),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _buildEventImage(
-                        event,
-                        height: 106,
-                      ),
-                      if (isPast)
-                        Container(
-                          color: Colors.black.withOpacity(0.35),
-                        ),
-                      Positioned(
-                        top: 8,
-                        left: 8,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 7,
-                            vertical: 5,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white.withOpacity(0.94),
-                            borderRadius:
-                            BorderRadius.circular(9),
-                          ),
-                          child: Column(
-                            children: [
-                              Text(
-                                _monthName(
-                                  event.eventDate.month,
-                                ),
-                                style: TextStyle(
-                                  color: _primaryColor,
-                                  fontSize: 9,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                              Text(
-                                '${event.eventDate.day}',
-                                style: TextStyle(
-                                  color: _primaryColor,
-                                  fontSize: 17,
-                                  height: 1,
-                                  fontWeight: FontWeight.w900,
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: _buildEventImage(event.category, width: 80, height: 80),
                 ),
-              ),
-
-              const SizedBox(width: 13),
-
-              Expanded(
-                child: SizedBox(
-                  height: 106,
+                const SizedBox(width: 16),
+                Expanded(
                   child: Column(
-                    crossAxisAlignment:
-                    CrossAxisAlignment.start,
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Text(
-                              event.title,
-                              maxLines: 2,
-                              overflow:
-                              TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 16,
-                                height: 1.15,
-                                fontWeight: FontWeight.w800,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF242124),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: isDark
-                                ? Colors.white38
-                                : Colors.grey.shade400,
-                            size: 22,
-                          ),
-                        ],
+                      Container(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                        decoration: BoxDecoration(color: _primaryColor.withOpacity(0.1), borderRadius: BorderRadius.circular(8)),
+                        child: Text('En Yakın Etkinliğin', style: TextStyle(color: _primaryColor, fontSize: 11, fontWeight: FontWeight.bold)),
                       ),
-
-                      const SizedBox(height: 8),
-
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.location_on_rounded,
-                            size: 14,
-                            color: isDark
-                                ? Colors.white54
-                                : Colors.grey.shade600,
-                          ),
-                          const SizedBox(width: 4),
-                          Expanded(
-                            child: Text(
-                              event.locationName,
-                              maxLines: 1,
-                              overflow:
-                              TextOverflow.ellipsis,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: isDark
-                                    ? Colors.white54
-                                    : Colors.grey.shade600,
-                                fontWeight:
-                                FontWeight.w500,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-
-                      const Spacer(),
-
-                      Row(
-                        children: [
-                          Icon(
-                            Icons.people_alt_rounded,
-                            size: 14,
-                            color: _primaryColor,
-                          ),
-                          const SizedBox(width: 4),
-                          Text(
-                            '${event.currentCount}/${event.maxCapacity}',
-                            style: TextStyle(
-                              fontSize: 11.5,
-                              color: _primaryColor,
-                              fontWeight: FontWeight.w800,
-                            ),
-                          ),
-                          const Spacer(),
-                          Container(
-                            padding:
-                            const EdgeInsets.symmetric(
-                              horizontal: 9,
-                              vertical: 5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: isPast
-                                  ? Colors.grey.withOpacity(
-                                0.12,
-                              )
-                                  : _primaryColor.withOpacity(
-                                0.09,
-                              ),
-                              borderRadius:
-                              BorderRadius.circular(9),
-                            ),
-                            child: Text(
-                              isPast
-                                  ? 'Tamamlandı'
-                                  : 'Yaklaşıyor',
-                              style: TextStyle(
-                                color: isPast
-                                    ? Colors.grey
-                                    : _primaryColor,
-                                fontSize: 10,
-                                fontWeight: FontWeight.w800,
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
+                      const SizedBox(height: 6),
+                      Text(event.title, style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: isDark ? Colors.white : Colors.black87), maxLines: 1, overflow: TextOverflow.ellipsis),
+                      const SizedBox(height: 4),
+                      Text(DateFormat('d MMMM • HH:mm', 'tr').format(event.eventDate), style: TextStyle(fontSize: 12, color: Colors.grey.shade500, fontWeight: FontWeight.w600)),
                     ],
                   ),
                 ),
-              ),
-            ],
+                Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400),
+              ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _buildEventImage(
-      EventModel event, {
-        required double height,
-      }) {
-    final imagePath = _getImageForCategory(
-      event.category,
-    );
-
-    return Image.asset(
-      imagePath,
-      height: height,
-      width: double.infinity,
-      fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) {
-        return _buildImagePlaceholder(event);
-      },
-    );
-  }
-
-  Widget _buildImagePlaceholder(EventModel event) {
-    IconData icon;
-
-    final category = event.category.toLowerCase();
-
-    if (category.contains('spor') ||
-        category.contains('futbol') ||
-        category.contains('basket')) {
-      icon = Icons.sports_soccer_rounded;
-    } else if (category.contains('müzik') ||
-        category.contains('konser')) {
-      icon = Icons.music_note_rounded;
-    } else if (category.contains('oyun')) {
-      icon = Icons.sports_esports_rounded;
-    } else if (category.contains('sinema') ||
-        category.contains('film')) {
-      icon = Icons.movie_rounded;
-    } else if (category.contains('kahve') ||
-        category.contains('sohbet')) {
-      icon = Icons.local_cafe_rounded;
-    } else {
-      icon = Icons.celebration_rounded;
-    }
+  Widget _buildModernEventCard(EventModel event, bool isDark) {
+    final isHost = event.hostId == _currentUser!.uid;
 
     return Container(
+      margin: const EdgeInsets.only(bottom: 14),
       decoration: BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            _primaryColor,
-            Color.lerp(
-              _primaryColor,
-              Colors.black,
-              0.35,
-            )!,
-          ],
-        ),
+        color: isDark ? const Color(0xFF241C1D) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05)),
+        boxShadow: [
+          if (!isDark) BoxShadow(color: Colors.black.withOpacity(0.03), blurRadius: 10, offset: const Offset(0, 4)),
+        ],
       ),
-      child: Center(
-        child: Icon(
-          icon,
-          color: Colors.white.withOpacity(0.9),
-          size: 48,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EventDetailScreen(event: event, currentUser: _currentUser!))),
+          borderRadius: BorderRadius.circular(20),
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14),
+                  child: _buildEventImage(event.category, width: 64, height: 64),
+                ),
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          if (isHost)
+                            Container(
+                              margin: const EdgeInsets.only(right: 6),
+                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                              decoration: BoxDecoration(color: Colors.blue.withOpacity(0.12), borderRadius: BorderRadius.circular(6)),
+                              child: const Text('Senin', style: TextStyle(color: Colors.blue, fontSize: 10, fontWeight: FontWeight.bold)),
+                            ),
+                          Expanded(
+                            child: Text(event.title, style: TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: isDark ? Colors.white : Colors.black87), maxLines: 1, overflow: TextOverflow.ellipsis),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(DateFormat('d MMMM yyyy • HH:mm', 'tr').format(event.eventDate), style: TextStyle(fontSize: 12, color: Colors.grey.shade500, fontWeight: FontWeight.w600)),
+                      const SizedBox(height: 4),
+                      Text(event.locationName, style: TextStyle(fontSize: 12, color: isDark ? Colors.white60 : Colors.black54), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ],
+                  ),
+                ),
+                Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400),
+              ],
+            ),
+          ),
         ),
       ),
     );
   }
 
-  // --- EKSİK OLAN FONKSİYON EKLENDİ ---
-  Widget _buildEmptyState({
-    required String message,
-    required String subtitle,
-    required IconData icon,
-    required bool isDark,
-  }) {
+  Widget _buildEmptyState({required String message, required String subtitle, required IconData icon, required bool isDark}) {
     return Container(
-      padding: const EdgeInsets.symmetric(
-        horizontal: 24,
-        vertical: 30,
-      ),
+      padding: const EdgeInsets.all(28),
       decoration: BoxDecoration(
-        color: isDark
-            ? const Color(0xFF211A1B)
-            : Colors.white,
-        borderRadius: BorderRadius.circular(22),
-        border: Border.all(
-          color: isDark
-              ? Colors.white.withOpacity(0.05)
-              : Colors.black.withOpacity(0.045),
-        ),
+        color: isDark ? const Color(0xFF241C1D) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: isDark ? Colors.white.withOpacity(0.05) : Colors.black.withOpacity(0.05)),
       ),
       child: Column(
         children: [
-          Container(
-            width: 60,
-            height: 60,
-            decoration: BoxDecoration(
-              color: _primaryColor.withOpacity(0.08),
-              shape: BoxShape.circle,
-            ),
-            child: Icon(
-              icon,
-              color: _primaryColor,
-              size: 29,
-            ),
-          ),
-          const SizedBox(height: 14),
-          Text(
-            message,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 15,
-              fontWeight: FontWeight.w700,
-              color: isDark
-                  ? Colors.white
-                  : const Color(0xFF333033),
-            ),
-          ),
+          Icon(icon, size: 48, color: Colors.grey.shade400),
+          const SizedBox(height: 12),
+          Text(message, style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87), textAlign: TextAlign.center),
           const SizedBox(height: 6),
-          Text(
-            subtitle,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontSize: 12.5,
-              height: 1.4,
-              color: isDark
-                  ? Colors.white54
-                  : Colors.grey.shade600,
-            ),
-          ),
+          Text(subtitle, style: TextStyle(fontSize: 13, color: isDark ? Colors.white54 : Colors.grey.shade600), textAlign: TextAlign.center),
         ],
       ),
     );
   }
 
-  String _getImageForCategory(String category) {
-    final value = category.toLowerCase();
+  Widget _buildEventImage(String category, {required double height, double? width}) {
+    final cat = category.toLowerCase();
+    String url = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=800&q=80';
+    IconData fallbackIcon = Icons.celebration_rounded;
 
-    if (value.contains('spor') ||
-        value.contains('futbol') ||
-        value.contains('basket')) {
-      return 'assets/images/event_sports.jpg';
+    if (cat.contains('spor') || cat.contains('futbol')) {
+      url = 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=800&q=80';
+      fallbackIcon = Icons.fitness_center_rounded;
+    } else if (cat.contains('müzik') || cat.contains('konser')) {
+      url = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80';
+      fallbackIcon = Icons.music_note_rounded;
+    } else if (cat.contains('eğitim') || cat.contains('seminer')) {
+      url = 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=800&q=80';
+      fallbackIcon = Icons.school_rounded;
+    } else if (cat.contains('oyun')) {
+      url = 'https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=800&q=80';
+      fallbackIcon = Icons.sports_esports_rounded;
+    } else if (cat.contains('yemek') || cat.contains('kahve')) {
+      url = 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80';
+      fallbackIcon = Icons.restaurant_rounded;
     }
 
-    if (value.contains('müzik') ||
-        value.contains('konser')) {
-      return 'assets/images/event_music.jpg';
-    }
-
-    if (value.contains('sinema') ||
-        value.contains('film')) {
-      return 'assets/images/event_cinema.jpg';
-    }
-
-    if (value.contains('oyun')) {
-      return 'assets/images/event_game.jpg';
-    }
-
-    if (value.contains('kahve') ||
-        value.contains('sohbet')) {
-      return 'assets/images/event_coffee.jpg';
-    }
-
-    return 'assets/images/event_general.jpg';
-  }
-
-  String _formatDate(DateTime date) {
-    const months = [
-      'Ocak', 'Şubat', 'Mart', 'Nisan', 'Mayıs', 'Haziran',
-      'Temmuz', 'Ağustos', 'Eylül', 'Ekim', 'Kasım', 'Aralık',
-    ];
-
-    final hour = date.hour.toString().padLeft(2, '0');
-    final minute = date.minute.toString().padLeft(2, '0');
-    final monthName = months[date.month - 1];
-
-    return '${date.day} $monthName $hour:$minute';
-  }
-
-  String _monthName(int month) {
-    const months = [
-      'OCA', 'ŞUB', 'MAR', 'NİS', 'MAY', 'HAZ',
-      'TEM', 'AĞU', 'EYL', 'EKİ', 'KAS', 'ARA',
-    ];
-
-    return months[month - 1];
-  }
-
-  void _openEvent(EventModel event) {
-    Navigator.push(
-      context,
-      MaterialPageRoute(
-        builder: (_) => EventDetailScreen(
-          event: event,
-          currentUser: _currentUser!,
-        ),
-      ),
+    return Image.network(
+      url,
+      height: height,
+      width: width ?? double.infinity,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) {
+        return Container(
+          height: height,
+          width: width ?? double.infinity,
+          decoration: BoxDecoration(
+            gradient: LinearGradient(
+              colors: [_primaryColor, _primaryColor.withOpacity(0.7)],
+              begin: Alignment.topLeft,
+              end: Alignment.bottomRight,
+            ),
+          ),
+          child: Center(child: Icon(fallbackIcon, color: Colors.white70, size: 28)),
+        );
+      },
     );
   }
 }

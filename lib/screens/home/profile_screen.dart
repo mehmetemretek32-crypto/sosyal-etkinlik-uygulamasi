@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:intl/intl.dart';
 import '../../models/user_model.dart';
+import '../../models/event_model.dart';
+import '../../services/event_service.dart';
 import '../auth/login_screen.dart';
 import 'edit_profile_screen.dart';
 import 'settings_screen.dart';
 import 'saved_events_screen.dart';
+import 'event_detail_screen.dart';
 
 class ProfileScreen extends StatelessWidget {
   final UserModel currentUser;
@@ -49,15 +53,14 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final primaryColor = const Color(0xFF6A1221);
-    final isDark = theme.brightness == Brightness.dark;
-    final textColor = isDark ? Colors.white : Colors.black;
     final bgColor = isDark ? const Color(0xFF121212) : const Color(0xFFFAFAFA);
+    final textColor = isDark ? Colors.white : Colors.black87;
 
     String initials = '';
     if (currentUser.fullName.isNotEmpty) {
-      var nameParts = currentUser.fullName.split(' ');
+      var nameParts = currentUser.fullName.trim().split(' ');
       if (nameParts.length > 1) {
         initials = '${nameParts[0][0]}${nameParts[1][0]}'.toUpperCase();
       } else {
@@ -76,7 +79,7 @@ class ProfileScreen extends StatelessWidget {
             elevation: 0,
             actions: [
               IconButton(
-                icon: const Icon(Icons.edit_outlined, color: Colors.white),
+                icon: Icon(Icons.edit_outlined, color: isDark ? Colors.white : Colors.black87),
                 onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EditProfileScreen(currentUser: currentUser))),
               ),
               const SizedBox(width: 8),
@@ -91,9 +94,9 @@ class ProfileScreen extends StatelessWidget {
                         begin: Alignment.topLeft,
                         end: Alignment.bottomRight,
                         colors: [
-                          primaryColor.withValues(alpha: 0.8),
-                          primaryColor.withValues(alpha: 0.4),
-                          Colors.orange.withValues(alpha: 0.3)
+                          primaryColor.withOpacity(0.8),
+                          primaryColor.withOpacity(0.4),
+                          Colors.orange.withOpacity(0.3)
                         ],
                       ),
                     ),
@@ -107,21 +110,21 @@ class ProfileScreen extends StatelessWidget {
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                          boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.1), blurRadius: 10)],
+                          boxShadow: [BoxShadow(color: Colors.black.withOpacity(0.1), blurRadius: 10)],
                         ),
                         child: Center(
                           child: Text(initials, style: TextStyle(fontSize: 36, fontWeight: FontWeight.w900, color: primaryColor)),
                         ),
                       ),
                       const SizedBox(height: 16),
-                      Text(currentUser.fullName, style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -0.5)),
-                      const SizedBox(height: 8),
+                      Text(currentUser.fullName, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w900, color: Colors.white, letterSpacing: -0.5)),
+                      const SizedBox(height: 6),
                       Row(
                         mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          const Icon(Icons.location_on_outlined, color: Colors.white70, size: 16),
-                          const SizedBox(width: 6),
-                          const Text('Sivas, TR', style: TextStyle(fontSize: 15, color: Colors.white70, fontWeight: FontWeight.w600)),
+                        children: const [
+                          Icon(Icons.location_on_outlined, color: Colors.white70, size: 16),
+                          SizedBox(width: 4),
+                          Text('Sivas Cumhuriyet Üniversitesi', style: TextStyle(fontSize: 14, color: Colors.white70, fontWeight: FontWeight.w600)),
                         ],
                       ),
                     ],
@@ -138,8 +141,6 @@ class ProfileScreen extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _buildStatItem('Puan', '${currentUser.ratingAvg.toStringAsFixed(1)} ⭐', textColor, isDark),
-                  _buildStatDivider(),
                   _buildStatItem('Katılım', '${currentUser.attendedCount}', textColor, isDark),
                   _buildStatDivider(),
                   _buildStatItem('Düzenlenen', '0', textColor, isDark),
@@ -154,19 +155,20 @@ class ProfileScreen extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  // HAKKIMDA BÖLÜMÜ
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
                       Text('Hakkımda', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: textColor)),
-                      TextButton(
-                          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EditProfileScreen(currentUser: currentUser))),
-                          child: Text('Düzenle', style: TextStyle(color: primaryColor, fontWeight: FontWeight.bold))
+                      TextButton.icon(
+                        onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EditProfileScreen(currentUser: currentUser))),
+                        icon: const Icon(Icons.edit_outlined, size: 16),
+                        label: const Text('Düzenle'),
+                        style: TextButton.styleFrom(foregroundColor: primaryColor),
                       ),
                     ],
                   ),
-                  Text('Seni en iyi ne temsil eder?', style: TextStyle(color: Colors.grey.shade500, fontSize: 14)),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 8),
+
                   Wrap(
                     spacing: 8, runSpacing: 8,
                     children: [
@@ -177,21 +179,30 @@ class ProfileScreen extends StatelessWidget {
                     ],
                   ),
                   const SizedBox(height: 16),
+
                   Container(
                     width: double.infinity,
                     padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E1E) : Colors.white, borderRadius: BorderRadius.circular(16), border: Border.all(color: isDark ? Colors.transparent : Colors.grey.shade200)),
+                    decoration: BoxDecoration(
+                      color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: isDark ? Colors.white12 : Colors.grey.shade200),
+                    ),
                     child: Text(
-                      currentUser.bio.isNotEmpty ? currentUser.bio : 'Kısa bir biyografi ekleyerek kendini diğer öğrencilere tanıt.',
-                      style: TextStyle(fontSize: 15, height: 1.5, fontStyle: currentUser.bio.isEmpty ? FontStyle.italic : FontStyle.normal, color: currentUser.bio.isEmpty ? Colors.grey : (isDark ? Colors.white70 : Colors.black87)),
+                      currentUser.bio.isNotEmpty ? currentUser.bio : 'Henüz kendinden bahsetmedin. "Düzenle" butonuna basarak bir biyografi ekleyebilirsin!',
+                      style: TextStyle(
+                        fontSize: 15, height: 1.5,
+                        fontStyle: currentUser.bio.isEmpty ? FontStyle.italic : FontStyle.normal,
+                        color: currentUser.bio.isEmpty ? Colors.grey : (isDark ? Colors.white70 : Colors.black87),
+                      ),
                     ),
                   ),
+
                   const SizedBox(height: 32),
 
-                  // İLGİ ALANLARI
                   Row(
                     children: [
-                      Text('Neler arıyorsun?', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: textColor)),
+                      Text('İlgi Alanları', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: textColor)),
                       const SizedBox(width: 8),
                       const Icon(Icons.auto_awesome_rounded, color: Colors.amber, size: 20),
                     ],
@@ -205,9 +216,78 @@ class ProfileScreen extends StatelessWidget {
                   else
                     const Text('Henüz ilgi alanı eklenmedi.', style: TextStyle(color: Colors.grey, fontStyle: FontStyle.italic)),
 
-                  const SizedBox(height: 40),
+                  const SizedBox(height: 36),
 
-                  // MEETUP TARZI PROFİL KARTLARI (YENİ TASARIM)
+                  Row(
+                    children: [
+                      Icon(Icons.history_rounded, color: primaryColor, size: 22),
+                      const SizedBox(width: 8),
+                      Text('Geçmiş Etkinliklerim', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: textColor)),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+
+                  StreamBuilder<List<EventModel>>(
+                    stream: EventService().getOpenEvents(),
+                    builder: (context, snapshot) {
+                      if (!snapshot.hasData) return const Center(child: Padding(padding: EdgeInsets.all(12), child: LinearProgressIndicator()));
+
+                      final now = DateTime.now();
+                      final pastEvents = snapshot.data!.where((event) {
+                        final isMyEvent = event.hostId == currentUser.uid || event.approvedUserIds.contains(currentUser.uid);
+                        return isMyEvent && event.eventDate.isBefore(now);
+                      }).toList();
+
+                      pastEvents.sort((a, b) => b.eventDate.compareTo(a.eventDate));
+
+                      if (pastEvents.isEmpty) {
+                        return Container(
+                          width: double.infinity,
+                          padding: const EdgeInsets.all(20),
+                          decoration: BoxDecoration(
+                            color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: isDark ? Colors.white12 : Colors.grey.shade200),
+                          ),
+                          child: Center(
+                            child: Text('Henüz tamamlanmış bir etkinliğin bulunmuyor.', style: TextStyle(color: Colors.grey.shade500, fontSize: 13, fontWeight: FontWeight.w500)),
+                          ),
+                        );
+                      }
+
+                      return Column(
+                        children: pastEvents.map((event) {
+                          return Container(
+                            margin: const EdgeInsets.only(bottom: 10),
+                            decoration: BoxDecoration(
+                              color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(color: isDark ? Colors.white12 : Colors.grey.shade200),
+                            ),
+                            child: ListTile(
+                              onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EventDetailScreen(event: event, currentUser: currentUser))),
+                              contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+                              leading: Container(
+                                padding: const EdgeInsets.all(10),
+                                decoration: BoxDecoration(color: Colors.grey.withOpacity(0.12), shape: BoxShape.circle),
+                                child: const Icon(Icons.check_circle_outline_rounded, color: Colors.grey, size: 22),
+                              ),
+                              title: Text(event.title, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 15, color: isDark ? Colors.white : Colors.black87), maxLines: 1, overflow: TextOverflow.ellipsis),
+                              subtitle: Text(
+                                '${DateFormat('dd MMM yyyy', 'tr').format(event.eventDate)} • ${event.locationName}',
+                                style: TextStyle(fontSize: 12, color: Colors.grey.shade500),
+                                maxLines: 1,
+                              ),
+                              trailing: Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400),
+                            ),
+                          );
+                        }).toList(),
+                      );
+                    },
+                  ),
+
+                  const SizedBox(height: 36),
+
                   Text('Hesap Yönetimi', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: textColor)),
                   const SizedBox(height: 16),
 
@@ -215,7 +295,7 @@ class ProfileScreen extends StatelessWidget {
                     title: 'Kaydedilen Etkinlikler',
                     subtitle: 'Favoriye aldığın etkinlikleri incele',
                     icon: Icons.bookmark_rounded,
-                    iconBgColor: const Color(0xFF8672D3), // Ekran görüntüsündeki tatlı mor
+                    iconBgColor: const Color(0xFF8672D3),
                     isDark: isDark,
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => SavedEventsScreen(currentUser: currentUser))),
                   ),
@@ -224,24 +304,18 @@ class ProfileScreen extends StatelessWidget {
                     title: 'Ayarlar',
                     subtitle: 'Hesap tercihleri ve bildirimler',
                     icon: Icons.settings_rounded,
-                    iconBgColor: const Color(0xFFD3A272), // Ekran görüntüsündeki tatlı sarı/turuncu
+                    iconBgColor: const Color(0xFFD3A272),
                     isDark: isDark,
                     onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const SettingsScreen())),
                   ),
 
                   const SizedBox(height: 24),
 
-                  // SADE ÇIKIŞ YAP METNİ
                   Center(
                     child: TextButton(
                       onPressed: () => _signOut(context),
-                      style: TextButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12),
-                      ),
-                      child: const Text(
-                        'Hesaptan Çıkış Yap',
-                        style: TextStyle(color: Colors.redAccent, fontSize: 15, fontWeight: FontWeight.bold),
-                      ),
+                      style: TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 12)),
+                      child: const Text('Hesaptan Çıkış Yap', style: TextStyle(color: Colors.redAccent, fontSize: 15, fontWeight: FontWeight.bold)),
                     ),
                   ),
 
@@ -255,7 +329,50 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  // EKRAN GÖRÜNTÜSÜNDEKİ KART TASARIMININ BİREBİR AYNISI
+  Widget _buildStatItem(String label, String value, Color textColor, bool isDark) {
+    return Column(
+      children: [
+        Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: textColor)),
+        const SizedBox(height: 4),
+        Text(label, style: TextStyle(fontSize: 13, color: isDark ? Colors.white60 : Colors.black54, fontWeight: FontWeight.w500)),
+      ],
+    );
+  }
+
+  Widget _buildStatDivider() {
+    return Container(height: 30, width: 1, color: Colors.grey.withOpacity(0.2));
+  }
+
+  Widget _buildInfoChip(IconData icon, String label, bool isDark) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF2C2C2C) : Colors.grey.shade100,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: 16, color: Colors.grey.shade500),
+          const SizedBox(width: 6),
+          Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: isDark ? Colors.white70 : Colors.black87)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildInterestChip(String label, bool isDark) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+        borderRadius: BorderRadius.circular(20),
+        border: Border.all(color: isDark ? Colors.white12 : Colors.grey.shade300),
+      ),
+      child: Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: isDark ? Colors.white70 : Colors.black87)),
+    );
+  }
+
   Widget _buildMeetupStyleCard({
     required String title,
     required String subtitle,
@@ -264,96 +381,26 @@ class ProfileScreen extends StatelessWidget {
     required bool isDark,
     required VoidCallback onTap,
   }) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        margin: const EdgeInsets.only(bottom: 12),
-        padding: const EdgeInsets.all(16),
-        decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-            borderRadius: BorderRadius.circular(20), // Ekran görüntüsündeki yuvarlaklık
-            border: isDark ? Border.all(color: Colors.white12) : Border.all(color: Colors.grey.shade200),
-            boxShadow: [
-              if (!isDark) BoxShadow(color: Colors.black.withValues(alpha: 0.03), blurRadius: 10, offset: const Offset(0, 4))
-            ]
-        ),
-        child: Row(
-          children: [
-            Container(
-              width: 52,
-              height: 52,
-              decoration: BoxDecoration(
-                color: iconBgColor,
-                borderRadius: BorderRadius.circular(14), // İkon kutusu yuvarlaklığı
-              ),
-              child: Icon(icon, color: Colors.white, size: 26),
-            ),
-            const SizedBox(width: 16),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                      title,
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w900, color: isDark ? Colors.white : Colors.black87)
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                      subtitle,
-                      style: TextStyle(fontSize: 13, color: Colors.grey.shade500, fontWeight: FontWeight.w500)
-                  ),
-                ],
-              ),
-            ),
-            Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400, size: 22),
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildStatItem(String label, String value, Color textColor, bool isDark) {
-    return Column(
-      children: [
-        Text(value, style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: textColor)),
-        const SizedBox(height: 4),
-        Text(label, style: TextStyle(fontSize: 13, color: Colors.grey.shade500, fontWeight: FontWeight.w600)),
-      ],
-    );
-  }
-
-  Widget _buildStatDivider() {
-    return Container(height: 30, width: 1, color: Colors.grey.shade300);
-  }
-
-  Widget _buildInfoChip(IconData icon, String label, bool isDark) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
         borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isDark ? Colors.white24 : Colors.grey.shade300),
+        border: Border.all(color: isDark ? Colors.transparent : Colors.grey.shade200),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 16, color: isDark ? Colors.white70 : Colors.black54),
-          const SizedBox(width: 6),
-          Text(label, style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87)),
-        ],
+      child: ListTile(
+        onTap: onTap,
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        leading: Container(
+          width: 44, height: 44,
+          decoration: BoxDecoration(color: iconBgColor.withOpacity(0.15), shape: BoxShape.circle),
+          child: Icon(icon, color: iconBgColor, size: 24),
+        ),
+        title: Text(title, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: isDark ? Colors.white : Colors.black87)),
+        subtitle: Text(subtitle, style: TextStyle(color: Colors.grey.shade500, fontSize: 13)),
+        trailing: Icon(Icons.arrow_forward_ios_rounded, color: Colors.grey.shade400, size: 16),
       ),
-    );
-  }
-
-  Widget _buildInterestChip(String label, bool isDark) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-      decoration: BoxDecoration(
-        color: isDark ? const Color(0xFF2A2A2A) : Colors.grey.shade100,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: isDark ? Colors.transparent : Colors.grey.shade300),
-      ),
-      child: Text(label, style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87)),
     );
   }
 }

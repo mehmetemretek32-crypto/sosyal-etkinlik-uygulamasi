@@ -25,6 +25,12 @@ class EventModel {
   final List<String> pendingUserIds;
   final DateTime createdAt;
 
+  /// Etkinliğin başlangıç saati geçtiyse katılım süresi dolmuştur.
+  bool get isExpired => eventDate.isBefore(DateTime.now());
+
+  /// Kontenjan dolup dolmadığını döndürür.
+  bool get isFull => currentCount >= maxCapacity;
+
   EventModel({
     required this.id,
     required this.hostId,

@@ -123,14 +123,14 @@ class _EventRequestsScreenState extends State<EventRequestsScreen> {
             const Divider(height: 24),
 
             // İstek Atan Kullanıcıları Listele
-            ...event.pendingUserIds.map((userId) => _buildUserRequestTile(event.id, userId, isDark)),
+            ...event.pendingUserIds.map((userId) => _buildUserRequestTile(event.id, event.title, userId, isDark)),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildUserRequestTile(String eventId, String userId, bool isDark) {
+  Widget _buildUserRequestTile(String eventId, String eventTitle, String userId, bool isDark) {
     return FutureBuilder<DocumentSnapshot>(
       // Firestore'dan kullanıcının güncel bilgilerini (isim, bölüm) çekiyoruz
       future: FirebaseFirestore.instance.collection('users').doc(userId).get(),
@@ -172,7 +172,7 @@ class _EventRequestsScreenState extends State<EventRequestsScreen> {
 
               // REDDET BUTONU
               InkWell(
-                onTap: () => _eventService.rejectRequest(eventId, userId),
+                onTap: () => _eventService.rejectRequest(eventId, userId, eventTitle: eventTitle),
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   padding: const EdgeInsets.all(8),
@@ -184,7 +184,7 @@ class _EventRequestsScreenState extends State<EventRequestsScreen> {
 
               // ONAYLA BUTONU
               InkWell(
-                onTap: () => _eventService.approveRequest(eventId, userId),
+                onTap: () => _eventService.approveRequest(eventId, userId, eventTitle: eventTitle),
                 borderRadius: BorderRadius.circular(10),
                 child: Container(
                   padding: const EdgeInsets.all(8),

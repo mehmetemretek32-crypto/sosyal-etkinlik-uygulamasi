@@ -25,7 +25,14 @@ class _SavedEventsScreenState extends State<SavedEventsScreen> {
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFFAFAFA),
       appBar: AppBar(
-        title: Text('Kaydedilenler', style: TextStyle(fontWeight: FontWeight.w900, color: textColor, letterSpacing: -0.5)),
+        title: Text(
+          'Kaydedilenler',
+          style: TextStyle(
+            fontWeight: FontWeight.w900,
+            color: textColor,
+            letterSpacing: -0.5,
+          ),
+        ),
         centerTitle: false,
         elevation: 0,
         backgroundColor: Colors.transparent,
@@ -34,45 +41,75 @@ class _SavedEventsScreenState extends State<SavedEventsScreen> {
           onPressed: () => Navigator.pop(context),
         ),
       ),
-      // Şimdilik test için tüm aktif etkinlikleri listeliyoruz.
-      // İleride buraya sadece Firebase'den gelen kullanıcının kaydettikleri düşecek.
-      body: StreamBuilder<List<EventModel>>(
-        stream: _eventService.getOpenEvents(),
-        builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+      // Kullanıcının kayıtlı ID listesini dinliyoruz
+      body: StreamBuilder<List<String>>(
+        stream: _eventService.getSavedEventIds(widget.currentUser.uid),
+        builder: (context, savedSnapshot) {
+          if (savedSnapshot.connectionState == ConnectionState.waiting) {
             return Center(child: CircularProgressIndicator(color: _primaryColor));
           }
 
-          final events = snapshot.data ?? [];
+          final savedIds = savedSnapshot.data ?? [];
 
-          if (events.isEmpty) {
-            return Center(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(24),
-                    decoration: BoxDecoration(color: isDark ? const Color(0xFF1E1E1E) : Colors.white, shape: BoxShape.circle),
-                    child: Icon(Icons.bookmark_border_rounded, size: 60, color: Colors.grey.shade400),
-                  ),
-                  const SizedBox(height: 20),
-                  Text('Henüz etkinlik kaydetmedin', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: textColor)),
-                  const SizedBox(height: 8),
-                  Text('İlgini çeken etkinlikleri kaydederek\ndaha sonra kolayca bulabilirsin.', textAlign: TextAlign.center, style: TextStyle(color: Colors.grey.shade500)),
-                ],
-              ),
-            );
+          if (savedIds.isEmpty) {
+            return _buildEmptyState(textColor, isDark);
           }
 
-          return ListView.builder(
-            padding: const EdgeInsets.only(top: 10, bottom: 40),
-            itemCount: events.length,
-            itemBuilder: (context, index) {
-              final event = events[index];
-              return _buildSavedEventCard(event, isDark);
+          // Kayıtlı ID'ler ile tüm açık etkinlikleri eşleştiriyoruz
+          return StreamBuilder<List<EventModel>>(
+            stream: _eventService.getOpenEvents(),
+            builder: (context, eventSnapshot) {
+              if (eventSnapshot.connectionState == ConnectionState.waiting) {
+                return Center(child: CircularProgressIndicator(color: _primaryColor));
+              }
+
+              final allEvents = eventSnapshot.data ?? [];
+              final savedEvents = allEvents.where((e) => savedIds.contains(e.id)).toList();
+
+              if (savedEvents.isEmpty) {
+                return _buildEmptyState(textColor, isDark);
+              }
+
+              return ListView.builder(
+                padding: const EdgeInsets.only(top: 10, bottom: 40),
+                itemCount: savedEvents.length,
+                itemBuilder: (context, index) {
+                  final event = savedEvents[index];
+                  return _buildSavedEventCard(event, isDark);
+                },
+              );
             },
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildEmptyState(Color textColor, bool isDark) {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Container(
+            padding: const EdgeInsets.all(24),
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+              shape: BoxShape.circle,
+            ),
+            child: Icon(Icons.bookmark_border_rounded, size: 60, color: Colors.grey.shade400),
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Henüz etkinlik kaydetmedin',
+            style: TextStyle(fontSize: 18, fontWeight: FontWeight.w900, color: textColor),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Keşfet bölümünden kalp veya kaydet butonuna dokunarak\nilgini çeken etkinlikleri buraya ekleyebilirsin.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Colors.grey.shade500),
+          ),
+        ],
       ),
     );
   }
@@ -85,13 +122,25 @@ class _SavedEventsScreenState extends State<SavedEventsScreen> {
     } catch (_) {}
 
     return GestureDetector(
-      onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EventDetailScreen(event: event, currentUser: widget.currentUser))),
+      onTap: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EventDetailScreen(event: event, currentUser: widget.currentUser),
+        ),
+      ),
       child: Container(
         margin: const EdgeInsets.only(left: 16, right: 16, bottom: 16),
         decoration: BoxDecoration(
           color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
           borderRadius: BorderRadius.circular(20),
-          boxShadow: [if (!isDark) BoxShadow(color: Colors.black.withOpacity(0.05), blurRadius: 10, offset: const Offset(0, 4))],
+          boxShadow: [
+            if (!isDark)
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.05),
+                blurRadius: 10,
+                offset: const Offset(0, 4),
+              ),
+          ],
           border: isDark ? Border.all(color: Colors.white12) : null,
         ),
         child: Row(
@@ -99,7 +148,9 @@ class _SavedEventsScreenState extends State<SavedEventsScreen> {
             Container(
               width: 100,
               height: 100,
-              decoration: const BoxDecoration(borderRadius: BorderRadius.horizontal(left: Radius.circular(20))),
+              decoration: const BoxDecoration(
+                borderRadius: BorderRadius.horizontal(left: Radius.circular(20)),
+              ),
               child: ClipRRect(
                 borderRadius: const BorderRadius.horizontal(left: Radius.circular(20)),
                 child: imageUrl != null && imageUrl.startsWith('http')
@@ -113,23 +164,58 @@ class _SavedEventsScreenState extends State<SavedEventsScreen> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(event.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: TextStyle(fontWeight: FontWeight.w900, fontSize: 16, color: isDark ? Colors.white : Colors.black87, height: 1.2)),
+                    Text(
+                      event.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.w900,
+                        fontSize: 16,
+                        color: isDark ? Colors.white : Colors.black87,
+                        height: 1.2,
+                      ),
+                    ),
                     const SizedBox(height: 8),
                     Row(
                       children: [
-                        Icon(event.isOnline ? Icons.videocam_rounded : Icons.location_on_rounded, size: 14, color: _primaryColor),
+                        Icon(
+                          event.isOnline ? Icons.videocam_rounded : Icons.location_on_rounded,
+                          size: 14,
+                          color: _primaryColor,
+                        ),
                         const SizedBox(width: 4),
-                        Expanded(child: Text(event.locationName, maxLines: 1, overflow: TextOverflow.ellipsis, style: TextStyle(color: Colors.grey.shade600, fontSize: 12, fontWeight: FontWeight.bold))),
+                        Expanded(
+                          child: Text(
+                            event.locationName,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              color: Colors.grey.shade600,
+                              fontSize: 12,
+                              fontWeight: FontWeight.bold,
+                            ),
+                          ),
+                        ),
                       ],
                     ),
                   ],
                 ),
               ),
             ),
-            Padding(
-              padding: const EdgeInsets.only(right: 16.0),
-              child: Icon(Icons.bookmark_rounded, color: _primaryColor, size: 24),
-            )
+            IconButton(
+              icon: Icon(Icons.bookmark_rounded, color: _primaryColor, size: 26),
+              tooltip: 'Kaydı Kaldır',
+              onPressed: () async {
+                await _eventService.toggleSaveEvent(widget.currentUser.uid, event.id);
+                if (!mounted) return;
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Etkinlik kaydedilenlerden çıkarıldı.'),
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              },
+            ),
           ],
         ),
       ),
@@ -139,11 +225,17 @@ class _SavedEventsScreenState extends State<SavedEventsScreen> {
   Widget _fallbackImage(String category) {
     final value = category.toLowerCase();
     String assetPath = 'assets/images/event_general.jpg';
-    if (value.contains('spor') || value.contains('futbol')) assetPath = 'assets/images/event_sports.jpg';
-    else if (value.contains('müzik') || value.contains('konser')) assetPath = 'assets/images/event_music.jpg';
-    else if (value.contains('sinema') || value.contains('film')) assetPath = 'assets/images/event_cinema.jpg';
-    else if (value.contains('oyun')) assetPath = 'assets/images/event_game.jpg';
-    else if (value.contains('kahve') || value.contains('sohbet')) assetPath = 'assets/images/event_coffee.jpg';
+    if (value.contains('spor') || value.contains('futbol')) {
+      assetPath = 'assets/images/event_sports.jpg';
+    } else if (value.contains('müzik') || value.contains('konser')) {
+      assetPath = 'assets/images/event_music.jpg';
+    } else if (value.contains('sinema') || value.contains('film')) {
+      assetPath = 'assets/images/event_cinema.jpg';
+    } else if (value.contains('oyun')) {
+      assetPath = 'assets/images/event_game.jpg';
+    } else if (value.contains('kahve') || value.contains('sohbet')) {
+      assetPath = 'assets/images/event_coffee.jpg';
+    }
 
     return Image.asset(assetPath, fit: BoxFit.cover);
   }

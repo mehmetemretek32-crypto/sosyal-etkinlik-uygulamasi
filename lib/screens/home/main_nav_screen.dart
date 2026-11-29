@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 
+import '../../main.dart';
 import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
 
@@ -32,6 +33,19 @@ class _MainNavScreenState extends State<MainNavScreen> {
 
   Future<void> _loadUser() async {
     final user = await _authService.getCurrentUserProfile();
+    if (user != null) {
+      try {
+        final doc = await FirebaseFirestore.instance.collection('users').doc(user.uid).get();
+        final savedTheme = doc.data()?['themeMode'] as String?;
+        if (savedTheme == 'dark') {
+          themeNotifier.value = ThemeMode.dark;
+        } else if (savedTheme == 'system') {
+          themeNotifier.value = ThemeMode.system;
+        } else if (savedTheme == 'light') {
+          themeNotifier.value = ThemeMode.light;
+        }
+      } catch (_) {}
+    }
     if (mounted) {
       setState(() {
         _currentUser = user;
