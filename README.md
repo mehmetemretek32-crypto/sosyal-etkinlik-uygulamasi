@@ -9,7 +9,7 @@
 ## Özellikler
 
 - **Kampüs E-posta Doğrulamalı Kimlik Doğrulama:**
-  - `@ogr.cumhuriyet.edu.tr` ve `@cumhuriyet.edu.tr` uzantılı e-posta adresleri ile kayıt olma, giriş yapma ve e-posta doğrulama akışı ([auth_service.dart](lib/services/auth_service.dart), [verify_email_screen.dart](lib/screens/auth/verify_email_screen.dart)).
+  - `@cumhuriyet.edu.tr` uzantılı e-posta adresleri ile kayıt olma, giriş yapma ve e-posta doğrulama akışı ([auth_service.dart](lib/services/auth_service.dart), [verify_email_screen.dart](lib/screens/auth/verify_email_screen.dart)).
 - **Etkinlik Oluşturma ve Yönetme:**
   - Fiziksel veya online etkinlik oluşturma, kategori/etiket belirleme, kontenjan sınırı ve onaylı katılım seçeneği ([create_event_screen.dart](lib/screens/home/create_event_screen.dart)).
   - Harita üzerinden etkinlik konumu seçme ([map_picker_screen.dart](lib/screens/home/map_picker_screen.dart)), bekleyen katılım isteklerini onaylama/reddetme ([event_requests_screen.dart](lib/screens/home/event_requests_screen.dart)) ve katılımcıları yönetme ([manage_event_screen.dart](lib/screens/home/manage_event_screen.dart)).
