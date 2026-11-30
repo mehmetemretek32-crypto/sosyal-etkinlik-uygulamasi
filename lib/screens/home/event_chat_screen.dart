@@ -4,6 +4,7 @@ import '../../models/event_model.dart';
 import '../../models/user_model.dart';
 import '../../services/notification_service.dart';
 import 'user_profile_screen.dart';
+import 'event_detail_screen.dart';
 
 class EventChatScreen extends StatefulWidget {
   final EventModel event;
@@ -139,6 +140,30 @@ class _EventChatScreenState extends State<EventChatScreen> {
     } catch (_) {}
   }
 
+  void _openUserProfileById(String userId) async {
+    try {
+      if (userId == widget.currentUser.uid) {
+        return;
+      }
+      final userDoc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
+      if (!userDoc.exists || userDoc.data() == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Kullanıcı profili bulunamadı.')),
+        );
+        return;
+      }
+      final user = UserModel.fromMap(userDoc.data()!, userDoc.id);
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => UserProfileScreen(user: user),
+        ),
+      );
+    } catch (_) {}
+  }
+
   void _showContextMenu(BuildContext context, Offset tapPosition, String docId, Map<String, dynamic> msg, bool isMe) {
     final overlay = Overlay.of(context).context.findRenderObject() as RenderBox;
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -154,6 +179,11 @@ class _EventChatScreenState extends State<EventChatScreen> {
           value: 'reply',
           child: Row(children: [Icon(Icons.reply_rounded, color: _primaryColor, size: 20), const SizedBox(width: 12), const Text('Yanıtla', style: TextStyle(fontWeight: FontWeight.w600))]),
         ),
+        if (!isMe)
+          PopupMenuItem(
+            value: 'profile',
+            child: Row(children: [Icon(Icons.person_outline_rounded, color: _primaryColor, size: 20), const SizedBox(width: 12), const Text('Profili Gör', style: TextStyle(fontWeight: FontWeight.w600))]),
+          ),
         if (isMe)
           const PopupMenuItem(
             value: 'delete',
@@ -165,6 +195,11 @@ class _EventChatScreenState extends State<EventChatScreen> {
         setState(() => _replyingMessage = msg);
       } else if (value == 'delete') {
         FirebaseFirestore.instance.collection('events').doc(widget.event.id).collection('messages').doc(docId).delete();
+      } else if (value == 'profile') {
+        final senderId = msg['senderId']?.toString();
+        if (senderId != null) {
+          _openUserProfileById(senderId);
+        }
       }
     });
   }
@@ -185,6 +220,23 @@ class _EventChatScreenState extends State<EventChatScreen> {
         ),
         elevation: 0,
         backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.people_alt_outlined),
+            tooltip: 'Katılımcılar ve Detay',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => EventDetailScreen(
+                    event: widget.event,
+                    currentUser: widget.currentUser,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -304,9 +356,29 @@ class _EventChatScreenState extends State<EventChatScreen> {
           crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
             if (!isMe)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(senderName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: isDark ? Colors.orangeAccent : _primaryColor)),
+              GestureDetector(
+                onTap: () {
+                  final senderId = msg['senderId']?.toString();
+                  if (senderId != null) _openUserProfileById(senderId);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        senderName,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                          color: isDark ? Colors.orangeAccent : _primaryColor,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.open_in_new_rounded, size: 11, color: isDark ? Colors.orangeAccent.withValues(alpha: 0.7) : _primaryColor.withValues(alpha: 0.7)),
+                    ],
+                  ),
+                ),
               ),
             if (replyName != null)
               Container(
