@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
+import '../../services/notification_service.dart';
 import 'user_profile_screen.dart';
 
 class EventChatScreen extends StatefulWidget {
@@ -24,6 +25,7 @@ class _EventChatScreenState extends State<EventChatScreen> {
   @override
   void initState() {
     super.initState();
+    NotificationService().activeChatEventId = widget.event.id;
     _messagesStream = FirebaseFirestore.instance
         .collection('events')
         .doc(widget.event.id)
@@ -53,6 +55,9 @@ class _EventChatScreenState extends State<EventChatScreen> {
 
   @override
   void dispose() {
+    if (NotificationService().activeChatEventId == widget.event.id) {
+      NotificationService().activeChatEventId = null;
+    }
     _messageController.dispose();
     super.dispose();
   }

@@ -99,10 +99,14 @@ class _ManageEventScreenState extends State<ManageEventScreen> {
       });
 
       // İsteğe bağlı: Çıkarılan kişiye bildirim gönderebilirsin
+      final removedMsg = '"${widget.event.title}" etkinliğinin yöneticisi seni listeden çıkardı.';
       await FirebaseFirestore.instance.collection('notifications').add({
         'toUserId': userId,
         'title': 'Etkinlikten Çıkarıldın',
-        'message': '"${widget.event.title}" etkinliğinin yöneticisi seni listeden çıkardı.',
+        'message': removedMsg,
+        'body': removedMsg,
+        'eventId': widget.event.id,
+        'type': 'removed_from_event',
         'isRead': false,
         'createdAt': FieldValue.serverTimestamp(),
       });

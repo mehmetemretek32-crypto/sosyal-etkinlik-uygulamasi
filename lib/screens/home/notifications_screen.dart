@@ -4,6 +4,8 @@ import 'package:intl/intl.dart';
 import '../../models/user_model.dart';
 import '../../models/event_model.dart';
 import '../../services/event_service.dart';
+import '../../services/notification_service.dart';
+import 'event_detail_screen.dart';
 
 class NotificationsScreen extends StatefulWidget {
   final UserModel currentUser;
@@ -26,6 +28,28 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
 
   Future<void> _deleteNotification(String docId) async {
     await FirebaseFirestore.instance.collection('notifications').doc(docId).delete();
+  }
+
+  IconData _notificationIcon(String? type, bool isRead) {
+    switch (type) {
+      case 'chat_message':
+        return isRead ? Icons.chat_bubble_outline_rounded : Icons.chat_bubble_rounded;
+      case 'join_request':
+        return Icons.group_add_rounded;
+      case 'joined':
+        return Icons.person_add_alt_1_rounded;
+      case 'request_approved':
+        return Icons.check_circle_outline_rounded;
+      case 'request_rejected':
+        return Icons.cancel_outlined;
+      case 'event_created':
+      case 'new_nearby_event':
+        return Icons.event_available_rounded;
+      case 'removed_from_event':
+        return Icons.person_remove_rounded;
+      default:
+        return isRead ? Icons.notifications_none_rounded : Icons.notifications_active_rounded;
+    }
   }
 
   Future<void> _clearAllNotifications() async {
@@ -187,6 +211,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                     final isRead = data['isRead'] ?? false;
                     final title = data['title'] ?? 'Bildirim';
                     final body = data['body'] ?? data['message'] ?? '';
+                    final type = data['type']?.toString();
+                    final eventId = data['eventId']?.toString() ?? '';
+                    final isNavigable = type == 'join_request' || eventId.isNotEmpty;
                     final createdAt = (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now();
 
                     return Dismissible(
@@ -201,8 +228,14 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       ),
                       onDismissed: (_) => _deleteNotification(doc.id),
                       child: GestureDetector(
-                        onTap: () {
+                        onTap: () async {
                           if (!isRead) _markAsRead(doc.id);
+                          await NotificationService().navigateFromNotificationData(
+                            context: context,
+                            data: data,
+                            currentUser: widget.currentUser,
+                            notificationId: doc.id,
+                          );
                         },
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 12),
@@ -228,7 +261,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   shape: BoxShape.circle,
                                 ),
                                 child: Icon(
-                                  isRead ? Icons.notifications_none_rounded : Icons.notifications_active_rounded,
+                                  _notificationIcon(type, isRead),
                                   color: isRead ? Colors.grey.shade500 : _primaryColor,
                                   size: 24,
                                 ),
@@ -254,6 +287,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                                   width: 10, height: 10,
                                   margin: const EdgeInsets.only(top: 6),
                                   decoration: BoxDecoration(color: _primaryColor, shape: BoxShape.circle),
+                                )
+                              else if (isNavigable)
+                                Padding(
+                                  padding: const EdgeInsets.only(top: 4),
+                                  child: Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400, size: 22),
                                 )
                             ],
                           ),
@@ -301,26 +339,36 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               ),
               const SizedBox(width: 12),
               Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    RichText(
-                      text: TextSpan(
-                        style: TextStyle(fontSize: 14, color: isDark ? Colors.white : Colors.black87),
-                        children: [
-                          TextSpan(text: applicantName, style: const TextStyle(fontWeight: FontWeight.bold)),
-                          const TextSpan(text: ' katılım isteği gönderdi.'),
-                        ],
+                child: GestureDetector(
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => EventDetailScreen(event: event, currentUser: widget.currentUser),
                       ),
-                    ),
-                    const SizedBox(height: 3),
-                    Text(
-                      'Etkinlik: "${event.title}" • $department',
-                      style: TextStyle(fontSize: 12, color: isDark ? Colors.grey.shade400 : Colors.grey.shade600),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
+                    );
+                  },
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      RichText(
+                        text: TextSpan(
+                          style: TextStyle(fontSize: 14, color: isDark ? Colors.white : Colors.black87),
+                          children: [
+                            TextSpan(text: applicantName, style: const TextStyle(fontWeight: FontWeight.bold)),
+                            const TextSpan(text: ' katılım isteği gönderdi.'),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        'Etkinlik: "${event.title}" • $department',
+                        style: TextStyle(fontSize: 12, color: isDark ? Colors.grey.shade400 : Colors.grey.shade600),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ],
+                  ),
                 ),
               ),
               const SizedBox(width: 8),

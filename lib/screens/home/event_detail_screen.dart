@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
 import '../../services/event_service.dart';
 import 'event_requests_screen.dart';
 import 'event_chat_screen.dart';
+import 'event_location_map_screen.dart';
 
 class EventDetailScreen extends StatefulWidget {
   final EventModel event;
@@ -269,12 +268,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  _buildListTileInfo(
-                    icon: _currentEvent.isOnline ? Icons.videocam_rounded : Icons.location_on_rounded,
-                    title: _currentEvent.locationName,
-                    subtitle: _currentEvent.isOnline ? 'Online Etkinlik' : 'Sivas Cumhuriyet Üniversitesi',
-                    isDark: isDark,
-                  ),
+                  _buildLocationSection(isDark),
                   const SizedBox(height: 32),
 
                   Container(
@@ -362,6 +356,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           child: Row(
             children: [
               if (isHost) ...[
+                _buildChatIconButton(),
+                const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
                     onPressed: () => _showEventOptions(context, isDark),
@@ -370,10 +366,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   ),
                 ),
               ] else if (isApproved) ...[
-                IconButton(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EventChatScreen(event: _currentEvent, currentUser: widget.currentUser))),
-                  icon: Icon(Icons.chat_bubble_outline_rounded, color: _primaryColor, size: 28),
-                ),
+                _buildChatIconButton(),
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton(
@@ -408,7 +401,67 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     );
   }
 
-  Widget _buildListTileInfo({required IconData icon, required String title, required String subtitle, required bool isDark}) {
+  Widget _buildChatIconButton() {
+    return IconButton(
+      tooltip: 'Sohbet Odası',
+      onPressed: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EventChatScreen(event: _currentEvent, currentUser: widget.currentUser),
+        ),
+      ),
+      icon: Icon(Icons.chat_bubble_outline_rounded, color: _primaryColor, size: 28),
+    );
+  }
+
+  Widget _buildLocationSection(bool isDark) {
+    final hasCoordinates =
+        !_currentEvent.isOnline && _currentEvent.latitude != null && _currentEvent.longitude != null;
+
+    final tile = _buildListTileInfo(
+      icon: _currentEvent.isOnline ? Icons.videocam_rounded : Icons.location_on_rounded,
+      title: _currentEvent.locationName,
+      subtitle: _currentEvent.isOnline
+          ? 'Online Etkinlik'
+          : (hasCoordinates ? 'Haritada görmek için dokunun' : 'Sivas Cumhuriyet Üniversitesi'),
+      isDark: isDark,
+      trailing: hasCoordinates
+          ? Icon(Icons.map_outlined, color: _primaryColor, size: 22)
+          : null,
+    );
+
+    if (_currentEvent.isOnline) return tile;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () {
+        if (hasCoordinates) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => EventLocationMapScreen(event: _currentEvent),
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Bu etkinlik için harita konumu eklenmemiş.')),
+          );
+        }
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: tile,
+      ),
+    );
+  }
+
+  Widget _buildListTileInfo({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool isDark,
+    Widget? trailing,
+  }) {
     return Row(
       children: [
         Container(
@@ -427,6 +480,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             ],
           ),
         ),
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          trailing,
+        ],
       ],
     );
   }
