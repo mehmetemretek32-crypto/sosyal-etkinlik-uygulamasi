@@ -162,26 +162,6 @@ class UserProfileScreen extends StatelessWidget {
           ),
         ],
       ),
-
-      // ALTTAKİ SABİT MESAJ GÖNDER BUTONU
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: ElevatedButton.icon(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sohbet altyapısı hazırlanıyor...')));
-            },
-            icon: const Icon(Icons.chat_bubble_rounded, color: Colors.white),
-            label: const Text('Mesaj Gönder', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: primaryColor,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                elevation: 0
-            ),
-          ),
-        ),
-      ),
     );
   }
 
