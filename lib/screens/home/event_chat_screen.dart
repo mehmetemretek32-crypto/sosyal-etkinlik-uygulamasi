@@ -281,6 +281,7 @@ class _EventChatScreenState extends State<EventChatScreen> {
   }
 
   Widget _buildMessageBubble(Map<String, dynamic> msg, bool isMe, bool isDark) {
+    final senderId = msg['senderId']?.toString() ?? '';
     final senderName = msg['senderName'] ?? 'Kullanıcı';
     final text = msg['text'] ?? '';
     final replyName = msg['replyToName'];
@@ -303,7 +304,19 @@ class _EventChatScreenState extends State<EventChatScreen> {
             if (!isMe)
               Padding(
                 padding: const EdgeInsets.only(bottom: 4),
-                child: Text(senderName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: isDark ? Colors.orangeAccent : _primaryColor)),
+                child: GestureDetector(
+                  onTap: senderId.isEmpty
+                      ? null
+                      : () => UserProfileScreen.openById(context, senderId),
+                  child: Text(
+                    senderName,
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      fontSize: 12,
+                      color: isDark ? Colors.orangeAccent : _primaryColor,
+                    ),
+                  ),
+                ),
               ),
             if (replyName != null)
               Container(

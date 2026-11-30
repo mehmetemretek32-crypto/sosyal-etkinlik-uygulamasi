@@ -8,6 +8,7 @@ import '../../services/event_service.dart';
 import 'event_requests_screen.dart';
 import 'event_chat_screen.dart';
 import 'event_location_map_screen.dart';
+import 'user_profile_screen.dart';
 
 class EventDetailScreen extends StatefulWidget {
   final EventModel event;
@@ -271,31 +272,36 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   _buildLocationSection(isDark),
                   const SizedBox(height: 32),
 
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E1E1E) : Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: isDark ? Colors.transparent : Colors.grey.shade200),
-                    ),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 26, backgroundColor: _primaryColor.withOpacity(0.1),
-                          child: Text(_currentEvent.hostName.isNotEmpty ? _currentEvent.hostName[0].toUpperCase() : '?', style: TextStyle(color: _primaryColor, fontWeight: FontWeight.w900, fontSize: 22)),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Düzenleyen', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade500)),
-                              const SizedBox(height: 2),
-                              Text(_currentEvent.hostName, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: textColor)),
-                            ],
+                  InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => UserProfileScreen.openById(context, _currentEvent.hostId),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E1E1E) : Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: isDark ? Colors.transparent : Colors.grey.shade200),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 26, backgroundColor: _primaryColor.withOpacity(0.1),
+                            child: Text(_currentEvent.hostName.isNotEmpty ? _currentEvent.hostName[0].toUpperCase() : '?', style: TextStyle(color: _primaryColor, fontWeight: FontWeight.w900, fontSize: 22)),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Düzenleyen', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade500)),
+                                const SizedBox(height: 2),
+                                Text(_currentEvent.hostName, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: textColor)),
+                              ],
+                            ),
+                          ),
+                          Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 32),
@@ -317,19 +323,55 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                       if (!snapshot.hasData) return const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()));
                       final users = snapshot.data!;
                       return SizedBox(
-                        height: 50,
+                        height: 76,
                         child: ListView.builder(
                           scrollDirection: Axis.horizontal,
                           itemCount: users.length,
                           itemBuilder: (context, index) {
-                            final uData = users[index].data() as Map<String, dynamic>?;
-                            final name = uData?['fullName'] ?? '?';
-                            return Container(
-                              margin: const EdgeInsets.only(right: 10),
-                              child: CircleAvatar(
-                                radius: 24,
-                                backgroundColor: _primaryColor.withOpacity(0.15),
-                                child: Text(name.isNotEmpty ? name[0].toUpperCase() : '?', style: TextStyle(color: _primaryColor, fontWeight: FontWeight.bold)),
+                            final userDoc = users[index];
+                            final uData = userDoc.data() as Map<String, dynamic>?;
+                            final name = (uData?['fullName'] ?? '?').toString();
+                            final firstName = name.trim().isNotEmpty ? name.trim().split(' ').first : '?';
+                            return GestureDetector(
+                              onTap: uData == null
+                                  ? null
+                                  : () {
+                                      final participant = UserModel.fromMap(uData, userDoc.id);
+                                      Navigator.push(
+                                        context,
+                                        MaterialPageRoute(
+                                          builder: (_) => UserProfileScreen(user: participant),
+                                        ),
+                                      );
+                                    },
+                              child: Container(
+                                width: 62,
+                                margin: const EdgeInsets.only(right: 10),
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 24,
+                                      backgroundColor: _primaryColor.withOpacity(0.15),
+                                      child: Text(
+                                        name.isNotEmpty ? name[0].toUpperCase() : '?',
+                                        style: TextStyle(color: _primaryColor, fontWeight: FontWeight.bold),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Text(
+                                      firstName,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w600,
+                                        color: isDark ? Colors.white70 : Colors.black87,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             );
                           },

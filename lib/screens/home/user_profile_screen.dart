@@ -1,3 +1,4 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import '../../models/user_model.dart';
 
@@ -5,6 +6,30 @@ class UserProfileScreen extends StatelessWidget {
   final UserModel user;
 
   const UserProfileScreen({super.key, required this.user});
+
+  /// Verilen kullanıcı ID'sine göre Firestore'dan profili çekip [UserProfileScreen] açar.
+  static Future<void> openById(BuildContext context, String userId) async {
+    if (userId.isEmpty) return;
+    final navigator = Navigator.of(context);
+    final messenger = ScaffoldMessenger.maybeOf(context);
+    try {
+      final doc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
+      if (!doc.exists || doc.data() == null) {
+        messenger?.showSnackBar(
+          const SnackBar(content: Text('Kullanıcı profili bulunamadı.')),
+        );
+        return;
+      }
+      final user = UserModel.fromMap(doc.data()!, doc.id);
+      await navigator.push(
+        MaterialPageRoute(builder: (_) => UserProfileScreen(user: user)),
+      );
+    } catch (_) {
+      messenger?.showSnackBar(
+        const SnackBar(content: Text('Profil yüklenirken bir hata oluştu.')),
+      );
+    }
+  }
 
   String get _calculatedAge {
     if (user.birthDate == null) return 'Belirtilmedi';

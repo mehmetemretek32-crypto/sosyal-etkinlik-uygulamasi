@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
+import 'user_profile_screen.dart';
 
 class ManageEventScreen extends StatefulWidget {
   final EventModel event;
@@ -238,6 +239,14 @@ class _ManageEventScreenState extends State<ManageEventScreen> {
                             side: BorderSide(color: Colors.grey.shade300, width: 0.5),
                           ),
                           child: ListTile(
+                            onTap: () {
+                              Navigator.push(
+                                context,
+                                MaterialPageRoute(
+                                  builder: (_) => UserProfileScreen(user: user),
+                                ),
+                              );
+                            },
                             leading: CircleAvatar(
                               backgroundColor: primaryColor.withOpacity(0.2),
                               child: Text(
