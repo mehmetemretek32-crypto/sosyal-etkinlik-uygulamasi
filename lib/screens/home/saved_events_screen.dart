@@ -115,12 +115,6 @@ class _SavedEventsScreenState extends State<SavedEventsScreen> {
   }
 
   Widget _buildSavedEventCard(EventModel event, bool isDark) {
-    String? imageUrl;
-    try {
-      // ignore: avoid_dynamic_calls
-      imageUrl = (event as dynamic).coverImage;
-    } catch (_) {}
-
     return GestureDetector(
       onTap: () => Navigator.push(
         context,
@@ -153,9 +147,7 @@ class _SavedEventsScreenState extends State<SavedEventsScreen> {
               ),
               child: ClipRRect(
                 borderRadius: const BorderRadius.horizontal(left: Radius.circular(20)),
-                child: imageUrl != null && imageUrl.startsWith('http')
-                    ? Image.network(imageUrl, fit: BoxFit.cover, errorBuilder: (_, __, ___) => _fallbackImage(event.category))
-                    : _fallbackImage(event.category),
+                child: _fallbackImage(event.category),
               ),
             ),
             Expanded(
@@ -225,18 +217,34 @@ class _SavedEventsScreenState extends State<SavedEventsScreen> {
   Widget _fallbackImage(String category) {
     final value = category.toLowerCase();
     String assetPath = 'assets/images/event_general.jpg';
+    IconData fallbackIcon = Icons.celebration_rounded;
+
     if (value.contains('spor') || value.contains('futbol')) {
       assetPath = 'assets/images/event_sports.jpg';
+      fallbackIcon = Icons.fitness_center_rounded;
     } else if (value.contains('müzik') || value.contains('konser')) {
       assetPath = 'assets/images/event_music.jpg';
+      fallbackIcon = Icons.music_note_rounded;
     } else if (value.contains('sinema') || value.contains('film')) {
       assetPath = 'assets/images/event_cinema.jpg';
+      fallbackIcon = Icons.movie_rounded;
     } else if (value.contains('oyun')) {
       assetPath = 'assets/images/event_game.jpg';
+      fallbackIcon = Icons.sports_esports_rounded;
     } else if (value.contains('kahve') || value.contains('sohbet')) {
       assetPath = 'assets/images/event_coffee.jpg';
+      fallbackIcon = Icons.coffee_rounded;
     }
 
-    return Image.asset(assetPath, fit: BoxFit.cover);
+    return Image.asset(
+      assetPath,
+      fit: BoxFit.cover,
+      errorBuilder: (context, error, stackTrace) => Container(
+        color: _primaryColor,
+        child: Center(
+          child: Icon(fallbackIcon, color: Colors.white70, size: 28),
+        ),
+      ),
+    );
   }
 }
