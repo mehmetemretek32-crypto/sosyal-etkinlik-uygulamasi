@@ -4,6 +4,7 @@ import 'package:intl/intl.dart';
 import '../../models/user_model.dart';
 import '../../models/event_model.dart';
 import '../../services/event_service.dart';
+import '../../services/notification_service.dart';
 
 class NotificationsScreen extends StatefulWidget {
   final UserModel currentUser;
@@ -203,6 +204,11 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                       child: GestureDetector(
                         onTap: () {
                           if (!isRead) _markAsRead(doc.id);
+                          NotificationService().openNotificationTarget(
+                            data: data,
+                            currentUser: widget.currentUser,
+                            context: context,
+                          );
                         },
                         child: Container(
                           margin: const EdgeInsets.only(bottom: 12),

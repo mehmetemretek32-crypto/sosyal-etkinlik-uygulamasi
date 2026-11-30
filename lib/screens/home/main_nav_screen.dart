@@ -4,6 +4,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../main.dart';
 import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
+import '../../services/notification_service.dart';
 
 import 'home_screen.dart';
 import 'search_screen.dart';
@@ -51,6 +52,11 @@ class _MainNavScreenState extends State<MainNavScreen> {
         _currentUser = user;
         _isLoading = false;
       });
+      if (user != null) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          NotificationService().markAppReadyAndFlushPending();
+        });
+      }
     }
   }
 

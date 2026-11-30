@@ -5,6 +5,8 @@ import '../../models/user_model.dart';
 import 'user_profile_screen.dart';
 
 class EventChatScreen extends StatefulWidget {
+  static String? activeEventId;
+
   final EventModel event;
   final UserModel currentUser;
 
@@ -24,6 +26,7 @@ class _EventChatScreenState extends State<EventChatScreen> {
   @override
   void initState() {
     super.initState();
+    EventChatScreen.activeEventId = widget.event.id;
     _messagesStream = FirebaseFirestore.instance
         .collection('events')
         .doc(widget.event.id)
@@ -53,6 +56,9 @@ class _EventChatScreenState extends State<EventChatScreen> {
 
   @override
   void dispose() {
+    if (EventChatScreen.activeEventId == widget.event.id) {
+      EventChatScreen.activeEventId = null;
+    }
     _messageController.dispose();
     super.dispose();
   }
