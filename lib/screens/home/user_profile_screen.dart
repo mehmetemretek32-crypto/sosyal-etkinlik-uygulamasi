@@ -99,7 +99,7 @@ class UserProfileScreen extends StatelessWidget {
             ),
           ),
 
-          // İSTATİSTİKLER (PUAN, KATILIM)
+          // İSTATİSTİKLER (KATILIM, DÜZENLENEN)
           SliverToBoxAdapter(
             child: Container(
               color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
@@ -107,8 +107,6 @@ class UserProfileScreen extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _buildStatItem('Puan', '${user.ratingAvg.toStringAsFixed(1)} ⭐', textColor, isDark),
-                  _buildStatDivider(),
                   _buildStatItem('Katılım', '${user.attendedCount}', textColor, isDark),
                   _buildStatDivider(),
                   _buildStatItem('Düzenlenen', '0', textColor, isDark),

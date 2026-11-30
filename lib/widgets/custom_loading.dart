@@ -42,7 +42,14 @@ class _CustomLoadingState extends State<CustomLoading> with SingleTickerProvider
             ],
           ),
           clipBehavior: Clip.antiAlias,
-          child: Image.asset('assets/logo.jpg', fit: BoxFit.cover),
+          child: Image.asset(
+            'assets/logo.jpg',
+            fit: BoxFit.cover,
+            errorBuilder: (context, error, stackTrace) => Container(
+              color: Theme.of(context).primaryColor,
+              child: const Icon(Icons.diversity_3_rounded, color: Colors.white, size: 36),
+            ),
+          ),
         ),
       ),
     );

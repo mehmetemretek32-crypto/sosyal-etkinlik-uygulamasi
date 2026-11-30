@@ -489,17 +489,12 @@ class _SearchScreenState extends State<SearchScreen> {
 
             Row(
               children: [
+                Icon(Icons.person_outline_rounded, size: 14, color: isDark ? Colors.grey.shade400 : Colors.grey.shade600),
+                const SizedBox(width: 4),
                 Text(
                   'Düzenleyen: ${event.hostName}',
                   style: TextStyle(fontSize: 13, color: isDark ? Colors.grey.shade400 : Colors.grey.shade600),
                 ),
-                Text(' • ', style: TextStyle(color: Colors.grey.shade500)),
-                Text(
-                  event.hostRating.toStringAsFixed(1),
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.bold, color: isDark ? Colors.grey.shade300 : Colors.grey.shade700),
-                ),
-                const SizedBox(width: 2),
-                const Icon(Icons.star_rounded, size: 14, color: Colors.amber),
               ],
             ),
 

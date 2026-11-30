@@ -40,13 +40,14 @@ class _EventChatScreenState extends State<EventChatScreen> {
       final unreadNotifs = await FirebaseFirestore.instance
           .collection('notifications')
           .where('toUserId', isEqualTo: widget.currentUser.uid)
-          .where('eventId', isEqualTo: widget.event.id)
-          .where('type', isEqualTo: 'chat_message')
           .where('isRead', isEqualTo: false)
           .get();
 
       for (var doc in unreadNotifs.docs) {
-        doc.reference.update({'isRead': true});
+        final d = doc.data();
+        if (d['eventId'] == widget.event.id && d['type'] == 'chat_message') {
+          doc.reference.update({'isRead': true});
+        }
       }
     } catch (_) {}
   }
@@ -106,14 +107,16 @@ class _EventChatScreenState extends State<EventChatScreen> {
         final existingUnread = await FirebaseFirestore.instance
             .collection('notifications')
             .where('toUserId', isEqualTo: uid)
-            .where('eventId', isEqualTo: widget.event.id)
-            .where('type', isEqualTo: 'chat_message')
             .where('isRead', isEqualTo: false)
-            .limit(1)
             .get();
 
+        final hasUnreadForThisChat = existingUnread.docs.any((doc) {
+          final d = doc.data();
+          return d['eventId'] == widget.event.id && d['type'] == 'chat_message';
+        });
+
         // Eğer kullanıcı henüz bakmadıysa tekrar tekrar bildirim fırlatma!
-        if (existingUnread.docs.isNotEmpty) {
+        if (hasUnreadForThisChat) {
           continue;
         }
 
