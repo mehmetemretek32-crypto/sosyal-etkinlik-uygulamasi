@@ -99,7 +99,7 @@ class UserProfileScreen extends StatelessWidget {
             ),
           ),
 
-          // İSTATİSTİKLER (PUAN, KATILIM)
+          // İSTATİSTİKLER (KATILIM, DÜZENLENEN)
           SliverToBoxAdapter(
             child: Container(
               color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
@@ -107,8 +107,6 @@ class UserProfileScreen extends StatelessWidget {
               child: Row(
                 mainAxisAlignment: MainAxisAlignment.spaceEvenly,
                 children: [
-                  _buildStatItem('Puan', '${user.ratingAvg.toStringAsFixed(1)} ⭐', textColor, isDark),
-                  _buildStatDivider(),
                   _buildStatItem('Katılım', '${user.attendedCount}', textColor, isDark),
                   _buildStatDivider(),
                   _buildStatItem('Düzenlenen', '0', textColor, isDark),
@@ -163,26 +161,6 @@ class UserProfileScreen extends StatelessWidget {
             ),
           ),
         ],
-      ),
-
-      // ALTTAKİ SABİT MESAJ GÖNDER BUTONU
-      bottomNavigationBar: SafeArea(
-        child: Padding(
-          padding: const EdgeInsets.all(16.0),
-          child: ElevatedButton.icon(
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Sohbet altyapısı hazırlanıyor...')));
-            },
-            icon: const Icon(Icons.chat_bubble_rounded, color: Colors.white),
-            label: const Text('Mesaj Gönder', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
-            style: ElevatedButton.styleFrom(
-                backgroundColor: primaryColor,
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-                elevation: 0
-            ),
-          ),
-        ),
       ),
     );
   }

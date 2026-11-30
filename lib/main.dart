@@ -13,6 +13,7 @@ import 'services/notification_service.dart';
 import 'screens/splash_screen.dart';
 
 final ValueNotifier<ThemeMode> themeNotifier = ValueNotifier(ThemeMode.light);
+final GlobalKey<NavigatorState> navigatorKey = GlobalKey<NavigatorState>();
 
 @pragma('vm:entry-point')
 Future<void> _firebaseMessagingBackgroundHandler(RemoteMessage message) async {
@@ -63,6 +64,7 @@ class DorduncuApp extends StatelessWidget {
       valueListenable: themeNotifier,
       builder: (_, ThemeMode currentMode, __) {
         return MaterialApp(
+          navigatorKey: navigatorKey,
           title: 'dördünCü',
           debugShowCheckedModeBanner: false,
           themeMode: currentMode,

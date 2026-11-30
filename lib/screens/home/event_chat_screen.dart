@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
+import '../../services/notification_service.dart';
 import 'user_profile_screen.dart';
+import 'event_detail_screen.dart';
 
 class EventChatScreen extends StatefulWidget {
   final EventModel event;
@@ -24,6 +26,7 @@ class _EventChatScreenState extends State<EventChatScreen> {
   @override
   void initState() {
     super.initState();
+    NotificationService().activeChatEventId = widget.event.id;
     _messagesStream = FirebaseFirestore.instance
         .collection('events')
         .doc(widget.event.id)
@@ -40,19 +43,23 @@ class _EventChatScreenState extends State<EventChatScreen> {
       final unreadNotifs = await FirebaseFirestore.instance
           .collection('notifications')
           .where('toUserId', isEqualTo: widget.currentUser.uid)
-          .where('eventId', isEqualTo: widget.event.id)
-          .where('type', isEqualTo: 'chat_message')
           .where('isRead', isEqualTo: false)
           .get();
 
       for (var doc in unreadNotifs.docs) {
-        doc.reference.update({'isRead': true});
+        final d = doc.data();
+        if (d['eventId'] == widget.event.id && d['type'] == 'chat_message') {
+          doc.reference.update({'isRead': true});
+        }
       }
     } catch (_) {}
   }
 
   @override
   void dispose() {
+    if (NotificationService().activeChatEventId == widget.event.id) {
+      NotificationService().activeChatEventId = null;
+    }
     _messageController.dispose();
     super.dispose();
   }
@@ -106,14 +113,16 @@ class _EventChatScreenState extends State<EventChatScreen> {
         final existingUnread = await FirebaseFirestore.instance
             .collection('notifications')
             .where('toUserId', isEqualTo: uid)
-            .where('eventId', isEqualTo: widget.event.id)
-            .where('type', isEqualTo: 'chat_message')
             .where('isRead', isEqualTo: false)
-            .limit(1)
             .get();
 
+        final hasUnreadForThisChat = existingUnread.docs.any((doc) {
+          final d = doc.data();
+          return d['eventId'] == widget.event.id && d['type'] == 'chat_message';
+        });
+
         // Eğer kullanıcı henüz bakmadıysa tekrar tekrar bildirim fırlatma!
-        if (existingUnread.docs.isNotEmpty) {
+        if (hasUnreadForThisChat) {
           continue;
         }
 
@@ -128,6 +137,30 @@ class _EventChatScreenState extends State<EventChatScreen> {
           'createdAt': FieldValue.serverTimestamp(),
         });
       }
+    } catch (_) {}
+  }
+
+  void _openUserProfileById(String userId) async {
+    try {
+      if (userId == widget.currentUser.uid) {
+        return;
+      }
+      final userDoc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
+      if (!userDoc.exists || userDoc.data() == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Kullanıcı profili bulunamadı.')),
+        );
+        return;
+      }
+      final user = UserModel.fromMap(userDoc.data()!, userDoc.id);
+      if (!mounted) return;
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => UserProfileScreen(user: user),
+        ),
+      );
     } catch (_) {}
   }
 
@@ -146,6 +179,11 @@ class _EventChatScreenState extends State<EventChatScreen> {
           value: 'reply',
           child: Row(children: [Icon(Icons.reply_rounded, color: _primaryColor, size: 20), const SizedBox(width: 12), const Text('Yanıtla', style: TextStyle(fontWeight: FontWeight.w600))]),
         ),
+        if (!isMe)
+          PopupMenuItem(
+            value: 'profile',
+            child: Row(children: [Icon(Icons.person_outline_rounded, color: _primaryColor, size: 20), const SizedBox(width: 12), const Text('Profili Gör', style: TextStyle(fontWeight: FontWeight.w600))]),
+          ),
         if (isMe)
           const PopupMenuItem(
             value: 'delete',
@@ -157,6 +195,11 @@ class _EventChatScreenState extends State<EventChatScreen> {
         setState(() => _replyingMessage = msg);
       } else if (value == 'delete') {
         FirebaseFirestore.instance.collection('events').doc(widget.event.id).collection('messages').doc(docId).delete();
+      } else if (value == 'profile') {
+        final senderId = msg['senderId']?.toString();
+        if (senderId != null) {
+          _openUserProfileById(senderId);
+        }
       }
     });
   }
@@ -177,6 +220,23 @@ class _EventChatScreenState extends State<EventChatScreen> {
         ),
         elevation: 0,
         backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.people_alt_outlined),
+            tooltip: 'Katılımcılar ve Detay',
+            onPressed: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => EventDetailScreen(
+                    event: widget.event,
+                    currentUser: widget.currentUser,
+                  ),
+                ),
+              );
+            },
+          ),
+        ],
       ),
       body: Column(
         children: [
@@ -296,9 +356,29 @@ class _EventChatScreenState extends State<EventChatScreen> {
           crossAxisAlignment: isMe ? CrossAxisAlignment.end : CrossAxisAlignment.start,
           children: [
             if (!isMe)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 4),
-                child: Text(senderName, style: TextStyle(fontWeight: FontWeight.bold, fontSize: 12, color: isDark ? Colors.orangeAccent : _primaryColor)),
+              GestureDetector(
+                onTap: () {
+                  final senderId = msg['senderId']?.toString();
+                  if (senderId != null) _openUserProfileById(senderId);
+                },
+                child: Padding(
+                  padding: const EdgeInsets.only(bottom: 4),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        senderName,
+                        style: TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 12,
+                          color: isDark ? Colors.orangeAccent : _primaryColor,
+                        ),
+                      ),
+                      const SizedBox(width: 4),
+                      Icon(Icons.open_in_new_rounded, size: 11, color: isDark ? Colors.orangeAccent.withValues(alpha: 0.7) : _primaryColor.withValues(alpha: 0.7)),
+                    ],
+                  ),
+                ),
               ),
             if (replyName != null)
               Container(

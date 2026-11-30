@@ -1,14 +1,15 @@
 import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
-import 'package:flutter_map/flutter_map.dart';
-import 'package:latlong2/latlong.dart';
 
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
 import '../../services/event_service.dart';
 import 'event_requests_screen.dart';
 import 'event_chat_screen.dart';
+import 'event_location_map_screen.dart';
+import 'user_profile_screen.dart';
+import 'profile_screen.dart';
 
 class EventDetailScreen extends StatefulWidget {
   final EventModel event;
@@ -204,6 +205,271 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     return months[month - 1];
   }
 
+  void _openUserProfileById(String userId) async {
+    try {
+      if (userId == widget.currentUser.uid) {
+        Navigator.push(
+          context,
+          MaterialPageRoute(
+            builder: (_) => ProfileScreen(currentUser: widget.currentUser),
+          ),
+        );
+        return;
+      }
+      final userDoc = await FirebaseFirestore.instance.collection('users').doc(userId).get();
+      if (!userDoc.exists || userDoc.data() == null) {
+        if (!mounted) return;
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Kullanıcı profili bulunamadı.')),
+        );
+        return;
+      }
+      final user = UserModel.fromMap(userDoc.data()!, userDoc.id);
+      if (!mounted) return;
+      _openUserProfile(user);
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Profil açılırken hata oluştu: $e')),
+        );
+      }
+    }
+  }
+
+  void _openUserProfile(UserModel user) {
+    if (user.uid == widget.currentUser.uid) {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ProfileScreen(currentUser: widget.currentUser),
+        ),
+      );
+    } else {
+      Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => UserProfileScreen(user: user),
+        ),
+      );
+    }
+  }
+
+  void _showParticipantsBottomSheet(BuildContext context, Color textColor, Color bgColor, bool isDark) {
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        return Container(
+          height: MediaQuery.of(context).size.height * 0.75,
+          decoration: BoxDecoration(
+            color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  margin: const EdgeInsets.only(top: 12, bottom: 8),
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.withValues(alpha: 0.3),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Etkinlik Katılımcıları',
+                          style: TextStyle(
+                            fontSize: 20,
+                            fontWeight: FontWeight.w900,
+                            color: textColor,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          '${_currentEvent.approvedUserIds.length} kişi onaylı katılıyor',
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: Colors.grey.shade500,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
+                    IconButton(
+                      icon: Icon(Icons.close_rounded, color: textColor),
+                      onPressed: () => Navigator.pop(ctx),
+                    ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Expanded(
+                child: FutureBuilder<List<DocumentSnapshot>>(
+                  future: Future.wait(
+                    {_currentEvent.hostId, ..._currentEvent.approvedUserIds}
+                        .map((uid) => FirebaseFirestore.instance.collection('users').doc(uid).get()),
+                  ),
+                  builder: (context, snapshot) {
+                    if (snapshot.connectionState == ConnectionState.waiting) {
+                      return Center(child: CircularProgressIndicator(color: _primaryColor));
+                    }
+                    final docs = (snapshot.data ?? []).where((d) => d.exists && d.data() != null).toList();
+
+                    if (docs.isEmpty) {
+                      return Center(
+                        child: Text(
+                          'Henüz katılımcı bulunmuyor.',
+                          style: TextStyle(color: Colors.grey.shade500),
+                        ),
+                      );
+                    }
+
+                    return ListView.separated(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                      itemCount: docs.length,
+                      separatorBuilder: (_, __) => const SizedBox(height: 8),
+                      itemBuilder: (context, index) {
+                        final uDoc = docs[index];
+                        final user = UserModel.fromMap(uDoc.data() as Map<String, dynamic>, uDoc.id);
+                        final isHostUser = user.uid == _currentEvent.hostId;
+                        final isMe = user.uid == widget.currentUser.uid;
+
+                        return Material(
+                          color: Colors.transparent,
+                          child: InkWell(
+                            borderRadius: BorderRadius.circular(16),
+                            onTap: () {
+                              Navigator.pop(ctx);
+                              _openUserProfile(user);
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                              decoration: BoxDecoration(
+                                color: isDark ? const Color(0xFF252525) : Colors.grey.shade50,
+                                borderRadius: BorderRadius.circular(16),
+                                border: Border.all(color: isDark ? Colors.white10 : Colors.grey.shade200),
+                              ),
+                              child: Row(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 24,
+                                    backgroundColor: _primaryColor.withValues(alpha: 0.15),
+                                    child: Text(
+                                      user.fullName.isNotEmpty ? user.fullName[0].toUpperCase() : '?',
+                                      style: TextStyle(
+                                        color: _primaryColor,
+                                        fontWeight: FontWeight.w900,
+                                        fontSize: 18,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Flexible(
+                                              child: Text(
+                                                user.fullName,
+                                                style: TextStyle(
+                                                  fontWeight: FontWeight.w800,
+                                                  fontSize: 15,
+                                                  color: textColor,
+                                                ),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                              ),
+                                            ),
+                                            if (isHostUser) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: _primaryColor.withValues(alpha: 0.15),
+                                                  borderRadius: BorderRadius.circular(8),
+                                                ),
+                                                child: Text(
+                                                  'Düzenleyen',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: _primaryColor,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                            if (isMe) ...[
+                                              const SizedBox(width: 6),
+                                              Container(
+                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                decoration: BoxDecoration(
+                                                  color: Colors.green.withValues(alpha: 0.15),
+                                                  borderRadius: BorderRadius.circular(8),
+                                                ),
+                                                child: const Text(
+                                                  'Sen',
+                                                  style: TextStyle(
+                                                    fontSize: 10,
+                                                    fontWeight: FontWeight.bold,
+                                                    color: Colors.green,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
+                                          ],
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          user.department.isNotEmpty
+                                              ? '${user.department} • ${user.grade}. Sınıf'
+                                              : 'Öğrenci',
+                                          style: TextStyle(
+                                            fontSize: 12,
+                                            color: Colors.grey.shade500,
+                                            fontWeight: FontWeight.w500,
+                                          ),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Icon(
+                                    Icons.chevron_right_rounded,
+                                    color: Colors.grey.shade400,
+                                    size: 22,
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -269,39 +535,60 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   ),
                   const SizedBox(height: 16),
 
-                  _buildListTileInfo(
-                    icon: _currentEvent.isOnline ? Icons.videocam_rounded : Icons.location_on_rounded,
-                    title: _currentEvent.locationName,
-                    subtitle: _currentEvent.isOnline ? 'Online Etkinlik' : 'Sivas Cumhuriyet Üniversitesi',
-                    isDark: isDark,
-                  ),
+                  _buildLocationSection(isDark),
                   const SizedBox(height: 32),
 
-                  Container(
-                    padding: const EdgeInsets.all(16),
-                    decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E1E1E) : Colors.grey.shade50,
-                      borderRadius: BorderRadius.circular(20),
-                      border: Border.all(color: isDark ? Colors.transparent : Colors.grey.shade200),
-                    ),
-                    child: Row(
-                      children: [
-                        CircleAvatar(
-                          radius: 26, backgroundColor: _primaryColor.withOpacity(0.1),
-                          child: Text(_currentEvent.hostName.isNotEmpty ? _currentEvent.hostName[0].toUpperCase() : '?', style: TextStyle(color: _primaryColor, fontWeight: FontWeight.w900, fontSize: 22)),
-                        ),
-                        const SizedBox(width: 16),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text('Düzenleyen', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade500)),
-                              const SizedBox(height: 2),
-                              Text(_currentEvent.hostName, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: textColor)),
-                            ],
+                  InkWell(
+                    borderRadius: BorderRadius.circular(20),
+                    onTap: () => _openUserProfileById(_currentEvent.hostId),
+                    child: Container(
+                      padding: const EdgeInsets.all(16),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF1E1E1E) : Colors.grey.shade50,
+                        borderRadius: BorderRadius.circular(20),
+                        border: Border.all(color: isDark ? Colors.transparent : Colors.grey.shade200),
+                      ),
+                      child: Row(
+                        children: [
+                          CircleAvatar(
+                            radius: 26,
+                            backgroundColor: _primaryColor.withValues(alpha: 0.1),
+                            child: Text(
+                              _currentEvent.hostName.isNotEmpty ? _currentEvent.hostName[0].toUpperCase() : '?',
+                              style: TextStyle(color: _primaryColor, fontWeight: FontWeight.w900, fontSize: 22),
+                            ),
                           ),
-                        ),
-                      ],
+                          const SizedBox(width: 16),
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text('Düzenleyen', style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: Colors.grey.shade500)),
+                                const SizedBox(height: 2),
+                                Text(_currentEvent.hostName, style: TextStyle(fontWeight: FontWeight.w800, fontSize: 16, color: textColor)),
+                              ],
+                            ),
+                          ),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                            decoration: BoxDecoration(
+                              color: _primaryColor.withValues(alpha: 0.08),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  'Profili Gör',
+                                  style: TextStyle(fontSize: 12, fontWeight: FontWeight.bold, color: _primaryColor),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(Icons.arrow_forward_ios_rounded, size: 12, color: _primaryColor),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   const SizedBox(height: 32),
@@ -309,11 +596,34 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
-                      Text('Katılımcılar', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: textColor)),
-                      Text('${_currentEvent.currentCount} / ${_currentEvent.maxCapacity}', style: TextStyle(fontWeight: FontWeight.w900, color: _primaryColor, fontSize: 16)),
+                      Row(
+                        children: [
+                          Text('Katılımcılar', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w900, color: textColor)),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                            decoration: BoxDecoration(
+                              color: _primaryColor.withValues(alpha: 0.1),
+                              borderRadius: BorderRadius.circular(12),
+                            ),
+                            child: Text(
+                              '${_currentEvent.currentCount} / ${_currentEvent.maxCapacity}',
+                              style: TextStyle(fontWeight: FontWeight.w900, color: _primaryColor, fontSize: 12),
+                            ),
+                          ),
+                        ],
+                      ),
+                      TextButton.icon(
+                        onPressed: () => _showParticipantsBottomSheet(context, textColor, bgColor, isDark),
+                        icon: Icon(Icons.people_alt_outlined, size: 16, color: _primaryColor),
+                        label: Text(
+                          'Tümünü Gör',
+                          style: TextStyle(fontWeight: FontWeight.bold, color: _primaryColor, fontSize: 13),
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 12),
 
                   FutureBuilder<List<DocumentSnapshot>>(
                     future: Future.wait(
@@ -322,20 +632,55 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                     builder: (context, snapshot) {
                       if (!snapshot.hasData) return const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()));
                       final users = snapshot.data!;
+                      if (users.isEmpty) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 8.0),
+                          child: Text('Henüz katılan olmadı.', style: TextStyle(color: Colors.grey.shade500, fontStyle: FontStyle.italic)),
+                        );
+                      }
                       return SizedBox(
-                        height: 50,
+                        height: 72,
                         child: ListView.builder(
                           scrollDirection: Axis.horizontal,
                           itemCount: users.length,
                           itemBuilder: (context, index) {
-                            final uData = users[index].data() as Map<String, dynamic>?;
-                            final name = uData?['fullName'] ?? '?';
-                            return Container(
-                              margin: const EdgeInsets.only(right: 10),
-                              child: CircleAvatar(
-                                radius: 24,
-                                backgroundColor: _primaryColor.withOpacity(0.15),
-                                child: Text(name.isNotEmpty ? name[0].toUpperCase() : '?', style: TextStyle(color: _primaryColor, fontWeight: FontWeight.bold)),
+                            final uDoc = users[index];
+                            if (!uDoc.exists || uDoc.data() == null) return const SizedBox.shrink();
+                            final user = UserModel.fromMap(uDoc.data() as Map<String, dynamic>, uDoc.id);
+                            final name = user.fullName.isNotEmpty ? user.fullName : '?';
+                            final firstName = name.split(' ').first;
+
+                            return GestureDetector(
+                              onTap: () => _openUserProfile(user),
+                              child: Container(
+                                margin: const EdgeInsets.only(right: 14),
+                                child: Column(
+                                  children: [
+                                    CircleAvatar(
+                                      radius: 22,
+                                      backgroundColor: _primaryColor.withValues(alpha: 0.15),
+                                      child: Text(
+                                        name[0].toUpperCase(),
+                                        style: TextStyle(color: _primaryColor, fontWeight: FontWeight.bold, fontSize: 16),
+                                      ),
+                                    ),
+                                    const SizedBox(height: 4),
+                                    SizedBox(
+                                      width: 54,
+                                      child: Text(
+                                        firstName,
+                                        textAlign: TextAlign.center,
+                                        style: TextStyle(
+                                          fontSize: 11,
+                                          color: isDark ? Colors.white70 : Colors.black87,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             );
                           },
@@ -362,6 +707,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           child: Row(
             children: [
               if (isHost) ...[
+                _buildChatIconButton(),
+                const SizedBox(width: 12),
                 Expanded(
                   child: ElevatedButton(
                     onPressed: () => _showEventOptions(context, isDark),
@@ -370,10 +717,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   ),
                 ),
               ] else if (isApproved) ...[
-                IconButton(
-                  onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EventChatScreen(event: _currentEvent, currentUser: widget.currentUser))),
-                  icon: Icon(Icons.chat_bubble_outline_rounded, color: _primaryColor, size: 28),
-                ),
+                _buildChatIconButton(),
                 const SizedBox(width: 12),
                 Expanded(
                   child: OutlinedButton(
@@ -408,7 +752,67 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     );
   }
 
-  Widget _buildListTileInfo({required IconData icon, required String title, required String subtitle, required bool isDark}) {
+  Widget _buildChatIconButton() {
+    return IconButton(
+      tooltip: 'Sohbet Odası',
+      onPressed: () => Navigator.push(
+        context,
+        MaterialPageRoute(
+          builder: (_) => EventChatScreen(event: _currentEvent, currentUser: widget.currentUser),
+        ),
+      ),
+      icon: Icon(Icons.chat_bubble_outline_rounded, color: _primaryColor, size: 28),
+    );
+  }
+
+  Widget _buildLocationSection(bool isDark) {
+    final hasCoordinates =
+        !_currentEvent.isOnline && _currentEvent.latitude != null && _currentEvent.longitude != null;
+
+    final tile = _buildListTileInfo(
+      icon: _currentEvent.isOnline ? Icons.videocam_rounded : Icons.location_on_rounded,
+      title: _currentEvent.locationName,
+      subtitle: _currentEvent.isOnline
+          ? 'Online Etkinlik'
+          : (hasCoordinates ? 'Haritada görmek için dokunun' : 'Sivas Cumhuriyet Üniversitesi'),
+      isDark: isDark,
+      trailing: hasCoordinates
+          ? Icon(Icons.map_outlined, color: _primaryColor, size: 22)
+          : null,
+    );
+
+    if (_currentEvent.isOnline) return tile;
+
+    return InkWell(
+      borderRadius: BorderRadius.circular(16),
+      onTap: () {
+        if (hasCoordinates) {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (_) => EventLocationMapScreen(event: _currentEvent),
+            ),
+          );
+        } else {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Bu etkinlik için harita konumu eklenmemiş.')),
+          );
+        }
+      },
+      child: Padding(
+        padding: const EdgeInsets.symmetric(vertical: 4),
+        child: tile,
+      ),
+    );
+  }
+
+  Widget _buildListTileInfo({
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required bool isDark,
+    Widget? trailing,
+  }) {
     return Row(
       children: [
         Container(
@@ -427,6 +831,10 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
             ],
           ),
         ),
+        if (trailing != null) ...[
+          const SizedBox(width: 8),
+          trailing,
+        ],
       ],
     );
   }

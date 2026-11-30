@@ -154,7 +154,7 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
       const String myTitle = 'Etkinliğin Yayında! 🚀';
       final String myBody = '"$title" etkinliğin başarıyla oluşturuldu ve keşfette yayınlandı.';
 
-      await FirebaseFirestore.instance.collection('notifications').add({
+      final myNotifRef = await FirebaseFirestore.instance.collection('notifications').add({
         'toUserId': widget.currentUser.uid,
         'title': myTitle,
         'message': myBody,
@@ -165,7 +165,15 @@ class _CreateEventScreenState extends State<CreateEventScreen> {
         'createdAt': FieldValue.serverTimestamp(),
       });
 
-      await NotificationService().showLocalNotification(title: myTitle, body: myBody);
+      await NotificationService().showLocalNotification(
+        title: myTitle,
+        body: myBody,
+        payloadData: {
+          'notificationId': myNotifRef.id,
+          'type': 'event_created',
+          'eventId': docRef.id,
+        },
+      );
 
       // 2. Diğer kullanıcılara bildirim
       _broadcastNewEventToUsers(docRef.id, title, locationName);

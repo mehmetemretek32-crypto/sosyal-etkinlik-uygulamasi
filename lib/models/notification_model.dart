@@ -5,6 +5,9 @@ class NotificationModel {
   final String toUserId; // Bildirimin gideceği kişi (Etkinlik sahibi)
   final String title;
   final String message;
+  final String? type;
+  final String? eventId;
+  final String? senderId;
   final bool isRead;
   final DateTime createdAt;
 
@@ -13,6 +16,9 @@ class NotificationModel {
     required this.toUserId,
     required this.title,
     required this.message,
+    this.type,
+    this.eventId,
+    this.senderId,
     this.isRead = false,
     required this.createdAt,
   });
@@ -22,7 +28,10 @@ class NotificationModel {
       id: documentId,
       toUserId: map['toUserId'] ?? '',
       title: map['title'] ?? '',
-      message: map['message'] ?? '',
+      message: map['message'] ?? map['body'] ?? '',
+      type: map['type']?.toString(),
+      eventId: map['eventId']?.toString(),
+      senderId: map['senderId']?.toString(),
       isRead: map['isRead'] ?? false,
       createdAt: (map['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
     );
@@ -33,6 +42,9 @@ class NotificationModel {
       'toUserId': toUserId,
       'title': title,
       'message': message,
+      if (type != null) 'type': type,
+      if (eventId != null) 'eventId': eventId,
+      if (senderId != null) 'senderId': senderId,
       'isRead': isRead,
       'createdAt': FieldValue.serverTimestamp(),
     };
