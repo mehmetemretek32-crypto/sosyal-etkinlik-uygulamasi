@@ -30,6 +30,20 @@ class _SearchScreenState extends State<SearchScreen> {
 
   String _selectedCategory = 'Tüm Etkinlikler';
 
+  // --- FİLTRE DEĞİŞKENLERİ ---
+  bool _filterOnlineOnly = false;
+  bool _filterOfflineOnly = false;
+  bool _filterAvailableOnly = false; // Kontenjanı dolmamış
+  bool _filterUpcomingOnly = false;  // Tarihi geçmemiş
+  String _sortBy = 'date_asc'; // date_asc | date_desc | capacity
+
+  bool get _hasActiveFilter =>
+      _filterOnlineOnly ||
+          _filterOfflineOnly ||
+          _filterAvailableOnly ||
+          _filterUpcomingOnly ||
+          _sortBy != 'date_asc';
+
   final List<CategoryItem> _categories = [
     CategoryItem('Tüm Etkinlikler', Icons.explore_rounded),
     CategoryItem('Eğlence', Icons.celebration_rounded),
@@ -139,15 +153,148 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
+  // FİLTRE BOTTOM SHEET
+  void _showFilterSheet() {
+    bool tempOnline = _filterOnlineOnly;
+    bool tempOffline = _filterOfflineOnly;
+    bool tempAvailable = _filterAvailableOnly;
+    bool tempUpcoming = _filterUpcomingOnly;
+    String tempSort = _sortBy;
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            Widget filterChip(String label, bool value, VoidCallback onTap) {
+              return GestureDetector(
+                onTap: onTap,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+                  decoration: BoxDecoration(
+                    color: value ? _primaryColor : (isDark ? const Color(0xFF2A2A2A) : Colors.grey.shade100),
+                    borderRadius: BorderRadius.circular(12),
+                    border: Border.all(color: value ? _primaryColor : (isDark ? Colors.white12 : Colors.grey.shade300)),
+                  ),
+                  child: Text(
+                    label,
+                    style: TextStyle(
+                      color: value ? Colors.white : (isDark ? Colors.white70 : Colors.black87),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 13,
+                    ),
+                  ),
+                ),
+              );
+            }
+
+            Widget sortChip(String label, String value) {
+              return filterChip(label, tempSort == value, () => setSheetState(() => tempSort = value));
+            }
+
+            return Container(
+              padding: const EdgeInsets.fromLTRB(24, 16, 24, 32),
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1A1A1A) : Colors.white,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(width: 40, height: 4, decoration: BoxDecoration(color: Colors.grey.shade400, borderRadius: BorderRadius.circular(2))),
+                  ),
+                  const SizedBox(height: 20),
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Text('Filtrele', style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900, color: isDark ? Colors.white : Colors.black)),
+                      TextButton(
+                        onPressed: () => setSheetState(() {
+                          tempOnline = false; tempOffline = false;
+                          tempAvailable = false; tempUpcoming = false;
+                          tempSort = 'date_asc';
+                        }),
+                        child: Text('Sıfırla', style: TextStyle(color: _primaryColor, fontWeight: FontWeight.bold)),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Text('Etkinlik Türü', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: isDark ? Colors.white70 : Colors.black54)),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    children: [
+                      filterChip('🌐  Çevrimiçi', tempOnline, () => setSheetState(() { tempOnline = !tempOnline; if (tempOnline) tempOffline = false; })),
+                      filterChip('📍  Yüz Yüze', tempOffline, () => setSheetState(() { tempOffline = !tempOffline; if (tempOffline) tempOnline = false; })),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Text('Durum', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: isDark ? Colors.white70 : Colors.black54)),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    children: [
+                      filterChip('✅  Yer Var', tempAvailable, () => setSheetState(() => tempAvailable = !tempAvailable)),
+                      filterChip('⏰  Yaklaşan', tempUpcoming, () => setSheetState(() => tempUpcoming = !tempUpcoming)),
+                    ],
+                  ),
+                  const SizedBox(height: 20),
+                  Text('Sıralama', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800, color: isDark ? Colors.white70 : Colors.black54)),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 10,
+                    children: [
+                      sortChip('📅  En Yakın', 'date_asc'),
+                      sortChip('🕐  En Yeni', 'date_desc'),
+                      sortChip('💺  En Çok Yer', 'capacity'),
+                    ],
+                  ),
+                  const SizedBox(height: 28),
+                  SizedBox(
+                    width: double.infinity,
+                    child: ElevatedButton(
+                      onPressed: () {
+                        setState(() {
+                          _filterOnlineOnly = tempOnline;
+                          _filterOfflineOnly = tempOffline;
+                          _filterAvailableOnly = tempAvailable;
+                          _filterUpcomingOnly = tempUpcoming;
+                          _sortBy = tempSort;
+                        });
+                        Navigator.pop(ctx);
+                      },
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: _primaryColor,
+                        padding: const EdgeInsets.symmetric(vertical: 16),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+                        elevation: 0,
+                      ),
+                      child: const Text('Uygula', style: TextStyle(color: Colors.white, fontWeight: FontWeight.w900, fontSize: 16)),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
   // YEREL GÖRSELLER İÇİN GÜVENLİ FONKSİYON
-  String _getImageForCategory(String category) {
-    final value = category.toLowerCase();
-    if (value.contains('spor') || value.contains('futbol')) return 'assets/images/event_sports.jpg';
-    if (value.contains('müzik') || value.contains('konser')) return 'assets/images/event_music.jpg';
-    if (value.contains('sinema') || value.contains('film')) return 'assets/images/event_cinema.jpg';
-    if (value.contains('oyun')) return 'assets/images/event_game.jpg';
-    if (value.contains('kahve') || value.contains('sohbet')) return 'assets/images/event_coffee.jpg';
-    return 'assets/images/event_general.jpg';
+  String _getImageForCategory(String category) {    final value = category.toLowerCase();
+  if (value.contains('spor') || value.contains('futbol')) return 'assets/images/event_sports.jpg';
+  if (value.contains('müzik') || value.contains('konser')) return 'assets/images/event_music.jpg';
+  if (value.contains('sinema') || value.contains('film')) return 'assets/images/event_cinema.jpg';
+  if (value.contains('oyun')) return 'assets/images/event_game.jpg';
+  if (value.contains('kahve') || value.contains('sohbet')) return 'assets/images/event_coffee.jpg';
+  return 'assets/images/event_general.jpg';
   }
 
   @override
@@ -200,8 +347,21 @@ class _SearchScreenState extends State<SearchScreen> {
                       border: isDark ? Border.all(color: Colors.white12) : null,
                     ),
                     child: IconButton(
-                      icon: Icon(Icons.tune_rounded, color: textColor),
-                      onPressed: () {},
+                      icon: Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          Icon(Icons.tune_rounded, color: _hasActiveFilter ? _primaryColor : textColor),
+                          if (_hasActiveFilter)
+                            Positioned(
+                              right: -2, top: -2,
+                              child: Container(
+                                width: 8, height: 8,
+                                decoration: BoxDecoration(color: _primaryColor, shape: BoxShape.circle),
+                              ),
+                            ),
+                        ],
+                      ),
+                      onPressed: _showFilterSheet,
                     ),
                   )
                 ],
@@ -274,20 +434,26 @@ class _SearchScreenState extends State<SearchScreen> {
                     // Arama çubuğu filtresi
                     bool matchesSearch = _searchQuery.isEmpty || event.title.toLowerCase().contains(_searchQuery.toLowerCase());
 
-                    // Kategori filtresi (Büyük/küçük harf ve boşluk duyarsız hale getirildi)
+                    // Kategori filtresi
                     bool matchesCategory = _selectedCategory == 'Tüm Etkinlikler' ||
                         event.category.trim().toLowerCase() == _selectedCategory.trim().toLowerCase();
+
+                    // Gelişmiş filtreler
+                    if (_filterOnlineOnly && !event.isOnline) return false;
+                    if (_filterOfflineOnly && event.isOnline) return false;
+                    if (_filterAvailableOnly && event.isFull) return false;
+                    if (_filterUpcomingOnly && event.isExpired) return false;
 
                     return matchesSearch && matchesCategory;
                   }).toList();
 
+                  // Sıralama
                   activeEvents.sort((a, b) {
-                    if (a.isExpired != b.isExpired) {
-                      return a.isExpired ? 1 : -1;
-                    }
-                    return a.isExpired
-                        ? b.eventDate.compareTo(a.eventDate)
-                        : a.eventDate.compareTo(b.eventDate);
+                    if (_sortBy == 'date_desc') return b.eventDate.compareTo(a.eventDate);
+                    if (_sortBy == 'capacity') return (b.maxCapacity - b.currentCount).compareTo(a.maxCapacity - a.currentCount);
+                    // date_asc: önce aktif, sonra geçmiş
+                    if (a.isExpired != b.isExpired) return a.isExpired ? 1 : -1;
+                    return a.eventDate.compareTo(b.eventDate);
                   });
 
                   if (activeEvents.isEmpty) {
@@ -368,14 +534,14 @@ class _SearchScreenState extends State<SearchScreen> {
                           : const ColorFilter.mode(Colors.transparent, BlendMode.multiply),
                       child: imageUrl != null && imageUrl.startsWith('http')
                           ? Image.network(
-                              imageUrl,
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) => Image.asset(_getImageForCategory(event.category), fit: BoxFit.cover),
-                            )
+                        imageUrl,
+                        fit: BoxFit.cover,
+                        errorBuilder: (context, error, stackTrace) => Image.asset(_getImageForCategory(event.category), fit: BoxFit.cover),
+                      )
                           : Image.asset(
-                              _getImageForCategory(event.category),
-                              fit: BoxFit.cover,
-                            ),
+                        _getImageForCategory(event.category),
+                        fit: BoxFit.cover,
+                      ),
                     ),
 
                     DecoratedBox(
@@ -659,15 +825,15 @@ class _SearchScreenState extends State<SearchScreen> {
         onPressed: isJoining ? null : () => _handleDirectJoin(event),
         icon: isJoining
             ? const SizedBox(
-                width: 14,
-                height: 14,
-                child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
-              )
+          width: 14,
+          height: 14,
+          child: CircularProgressIndicator(color: Colors.white, strokeWidth: 2),
+        )
             : Icon(
-                event.requiresApproval ? Icons.send_rounded : Icons.add_circle_outline_rounded,
-                size: 15,
-                color: Colors.white,
-              ),
+          event.requiresApproval ? Icons.send_rounded : Icons.add_circle_outline_rounded,
+          size: 15,
+          color: Colors.white,
+        ),
         label: Text(
           isJoining
               ? 'İşleniyor...'
