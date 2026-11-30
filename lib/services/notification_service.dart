@@ -47,7 +47,9 @@ class NotificationService {
       const InitializationSettings initSettings =
       InitializationSettings(android: androidInitSettings);
 
-      await _localNotifications.initialize(initSettings);
+      await _localNotifications.initialize(
+        settings: initSettings,
+      );
 
       const AndroidNotificationChannel channel =
       AndroidNotificationChannel(
@@ -169,10 +171,10 @@ class NotificationService {
     );
 
     await _localNotifications.show(
-      DateTime.now().millisecondsSinceEpoch ~/ 1000,
-      title,
-      body,
-      const NotificationDetails(android: androidDetails),
+      id: DateTime.now().millisecondsSinceEpoch ~/ 1000,
+      title: title,
+      body: body,
+      notificationDetails: const NotificationDetails(android: androidDetails),
     );
   }
 }
