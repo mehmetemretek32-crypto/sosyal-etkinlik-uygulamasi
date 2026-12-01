@@ -8,6 +8,7 @@ class EventModel {
   final String title;
   final String description;
   final String category;
+  final String? coverImage;
   final List<String> tags;
   final bool isOnline;
   final String locationName;
@@ -39,16 +40,17 @@ class EventModel {
     required this.title,
     this.description = '',
     required this.category,
+    this.coverImage,
     required this.tags,
     required this.isOnline,
     required this.locationName,
     this.platformLink,
     this.latitude,
     this.longitude,
+    required this.requiresApproval,
     required this.endDate,
     required this.eventDate,
     required this.maxCapacity,
-    required this.requiresApproval,
     required this.currentCount,
     required this.approvedUserIds,
     required this.pendingUserIds,
@@ -64,6 +66,7 @@ class EventModel {
       title: map['title'] ?? '',
       description: map['description'] ?? '',
       category: map['category'] ?? '',
+      coverImage: map['coverImage'] as String?,
       tags: List<String>.from(map['tags'] ?? []),
       isOnline: map['isOnline'] ?? false,
       locationName: map['locationName'] ?? '',
@@ -92,6 +95,7 @@ class EventModel {
       'title': title,
       'description': description,
       'category': category,
+      'coverImage': coverImage,
       'tags': tags,
       'isOnline': isOnline,
       'locationName': locationName,

@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:intl/intl.dart';
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
 import '../../services/notification_service.dart';
@@ -18,6 +20,7 @@ class EventChatScreen extends StatefulWidget {
 
 class _EventChatScreenState extends State<EventChatScreen> {
   final TextEditingController _messageController = TextEditingController();
+  final FocusNode _messageFocusNode = FocusNode();
   final Color _primaryColor = const Color(0xFF6A1221); // İMZA BORDO
 
   Map<String, dynamic>? _replyingMessage;
@@ -61,6 +64,7 @@ class _EventChatScreenState extends State<EventChatScreen> {
       NotificationService().activeChatEventId = null;
     }
     _messageController.dispose();
+    _messageFocusNode.dispose();
     super.dispose();
   }
 
@@ -193,6 +197,7 @@ class _EventChatScreenState extends State<EventChatScreen> {
     ).then((value) {
       if (value == 'reply') {
         setState(() => _replyingMessage = msg);
+        _messageFocusNode.requestFocus();
       } else if (value == 'delete') {
         FirebaseFirestore.instance.collection('events').doc(widget.event.id).collection('messages').doc(docId).delete();
       } else if (value == 'profile') {
@@ -270,9 +275,17 @@ class _EventChatScreenState extends State<EventChatScreen> {
                     final msg = doc.data() as Map<String, dynamic>;
                     final isMe = msg['senderId'] == widget.currentUser.uid;
 
-                    return GestureDetector(
-                      onLongPressStart: (details) => _showContextMenu(context, details.globalPosition, doc.id, msg, isMe),
-                      child: _buildMessageBubble(msg, isMe, isDark),
+                    return _SwipeToReplyWrapper(
+                      key: ValueKey(doc.id),
+                      primaryColor: _primaryColor,
+                      onReply: () {
+                        setState(() => _replyingMessage = msg);
+                        _messageFocusNode.requestFocus();
+                      },
+                      child: GestureDetector(
+                        onLongPressStart: (details) => _showContextMenu(context, details.globalPosition, doc.id, msg, isMe),
+                        child: _buildMessageBubble(msg, isMe, isDark),
+                      ),
                     );
                   },
                 );
@@ -311,6 +324,7 @@ class _EventChatScreenState extends State<EventChatScreen> {
                   Expanded(
                     child: TextField(
                       controller: _messageController,
+                      focusNode: _messageFocusNode,
                       decoration: InputDecoration(
                         hintText: 'Mesaj yaz...',
                         filled: true,
@@ -335,11 +349,20 @@ class _EventChatScreenState extends State<EventChatScreen> {
     );
   }
 
+  String _formatMessageTime(dynamic rawTimestamp) {
+    if (rawTimestamp is! Timestamp) return '';
+    final dt = rawTimestamp.toDate().toLocal();
+    final now = DateTime.now();
+    final isSameDay = dt.year == now.year && dt.month == now.month && dt.day == now.day;
+    return isSameDay ? DateFormat('HH:mm').format(dt) : DateFormat('dd.MM HH:mm').format(dt);
+  }
+
   Widget _buildMessageBubble(Map<String, dynamic> msg, bool isMe, bool isDark) {
     final senderName = msg['senderName'] ?? 'Kullanıcı';
     final text = msg['text'] ?? '';
     final replyName = msg['replyToName'];
     final replyText = msg['replyToText'];
+    final timeText = _formatMessageTime(msg['timestamp']);
 
     return Align(
       alignment: isMe ? Alignment.centerRight : Alignment.centerLeft,
@@ -383,19 +406,185 @@ class _EventChatScreenState extends State<EventChatScreen> {
             if (replyName != null)
               Container(
                 margin: const EdgeInsets.only(bottom: 6),
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(color: Colors.black.withOpacity(0.08), borderRadius: BorderRadius.circular(8)),
+                padding: const EdgeInsets.all(8),
+                decoration: BoxDecoration(
+                  color: isMe ? Colors.black.withValues(alpha: 0.2) : Colors.black.withValues(alpha: 0.06),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border(
+                    left: BorderSide(
+                      color: isMe ? Colors.white70 : _primaryColor,
+                      width: 3,
+                    ),
+                  ),
+                ),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(replyName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 11)),
-                    Text(replyText ?? '', style: const TextStyle(fontSize: 11), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    Text(
+                      replyName,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 11,
+                        color: isMe ? Colors.white : _primaryColor,
+                      ),
+                    ),
+                    Text(
+                      replyText ?? '',
+                      style: TextStyle(
+                        fontSize: 11,
+                        color: isMe ? Colors.white70 : (isDark ? Colors.white70 : Colors.black87),
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
                   ],
                 ),
               ),
             Text(text, style: TextStyle(color: isMe ? Colors.white : (isDark ? Colors.white : Colors.black87), fontSize: 14)),
+            if (timeText.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Text(
+                timeText,
+                style: TextStyle(
+                  fontSize: 10,
+                  color: isMe ? Colors.white70 : Colors.grey.shade500,
+                ),
+              ),
+            ],
           ],
         ),
+      ),
+    );
+  }
+}
+
+class _SwipeToReplyWrapper extends StatefulWidget {
+  final Widget child;
+  final Color primaryColor;
+  final VoidCallback onReply;
+
+  const _SwipeToReplyWrapper({
+    super.key,
+    required this.child,
+    required this.primaryColor,
+    required this.onReply,
+  });
+
+  @override
+  State<_SwipeToReplyWrapper> createState() => _SwipeToReplyWrapperState();
+}
+
+class _SwipeToReplyWrapperState extends State<_SwipeToReplyWrapper>
+    with SingleTickerProviderStateMixin {
+  static const double _maxOffset = 76.0;
+  static const double _triggerThreshold = 46.0;
+
+  double _rawDrag = 0.0;
+  double _dragOffset = 0.0;
+  bool _triggeredHaptic = false;
+
+  late final AnimationController _resetController;
+  Animation<double>? _resetAnimation;
+
+  @override
+  void initState() {
+    super.initState();
+    _resetController = AnimationController(
+      vsync: this,
+      duration: const Duration(milliseconds: 220),
+    )..addListener(() {
+        if (_resetAnimation != null) {
+          setState(() => _dragOffset = _resetAnimation!.value);
+        }
+      });
+  }
+
+  @override
+  void dispose() {
+    _resetController.dispose();
+    super.dispose();
+  }
+
+  void _onDragUpdate(DragUpdateDetails details) {
+    if (_resetController.isAnimating) {
+      _resetController.stop();
+    }
+    final nextRaw = (_rawDrag + details.delta.dx).clamp(0.0, 180.0);
+    // Sona yaklaştıkça yavaşlayan dirençli kaydırma (WhatsApp hissi)
+    final nextOffset = (nextRaw / (nextRaw + 55.0)) * _maxOffset;
+
+    if (nextOffset >= _triggerThreshold && !_triggeredHaptic) {
+      _triggeredHaptic = true;
+      HapticFeedback.lightImpact();
+    } else if (nextOffset < _triggerThreshold) {
+      _triggeredHaptic = false;
+    }
+
+    setState(() {
+      _rawDrag = nextRaw;
+      _dragOffset = nextOffset;
+    });
+  }
+
+  void _onDragEnd() {
+    if (_dragOffset >= _triggerThreshold) {
+      widget.onReply();
+    }
+    _rawDrag = 0.0;
+    _triggeredHaptic = false;
+
+    _resetAnimation = Tween<double>(
+      begin: _dragOffset,
+      end: 0.0,
+    ).animate(CurvedAnimation(
+      parent: _resetController,
+      curve: Curves.easeOutCubic,
+    ));
+    _resetController.forward(from: 0.0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final progress = (_dragOffset / _triggerThreshold).clamp(0.0, 1.0);
+    final isReady = _dragOffset >= _triggerThreshold;
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onHorizontalDragUpdate: _onDragUpdate,
+      onHorizontalDragEnd: (_) => _onDragEnd(),
+      onHorizontalDragCancel: _onDragEnd,
+      child: Stack(
+        alignment: Alignment.centerLeft,
+        children: [
+          if (_dragOffset > 2)
+            Positioned(
+              left: 8,
+              child: Opacity(
+                opacity: progress,
+                child: Transform.scale(
+                  scale: 0.65 + (0.35 * progress),
+                  child: Container(
+                    padding: const EdgeInsets.all(8),
+                    decoration: BoxDecoration(
+                      color: isReady
+                          ? widget.primaryColor.withValues(alpha: 0.22)
+                          : widget.primaryColor.withValues(alpha: 0.12),
+                      shape: BoxShape.circle,
+                    ),
+                    child: Icon(
+                      Icons.reply_rounded,
+                      color: widget.primaryColor,
+                      size: 20,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          Transform.translate(
+            offset: Offset(_dragOffset, 0),
+            child: widget.child,
+          ),
+        ],
       ),
     );
   }

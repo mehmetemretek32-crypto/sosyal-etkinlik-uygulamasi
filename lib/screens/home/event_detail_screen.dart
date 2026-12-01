@@ -476,13 +476,23 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final textColor = isDark ? Colors.white : Colors.black87;
     final bgColor = isDark ? const Color(0xFF151112) : Colors.white;
 
-    final isHost = _currentEvent.hostId == widget.currentUser.uid;
-    final isApproved = _currentEvent.approvedUserIds.contains(widget.currentUser.uid);
-    final isPending = _currentEvent.pendingUserIds.contains(widget.currentUser.uid);
+    return StreamBuilder<DocumentSnapshot>(
+      stream: FirebaseFirestore.instance.collection('events').doc(widget.event.id).snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasData && snapshot.data!.exists && snapshot.data!.data() != null) {
+          _currentEvent = EventModel.fromMap(
+            snapshot.data!.data()! as Map<String, dynamic>,
+            snapshot.data!.id,
+          );
+        }
 
-    return Scaffold(
-      backgroundColor: bgColor,
-      body: CustomScrollView(
+        final isHost = _currentEvent.hostId == widget.currentUser.uid;
+        final isApproved = _currentEvent.approvedUserIds.contains(widget.currentUser.uid);
+        final isPending = _currentEvent.pendingUserIds.contains(widget.currentUser.uid);
+
+        return Scaffold(
+          backgroundColor: bgColor,
+          body: CustomScrollView(
         slivers: [
           SliverAppBar(
             expandedHeight: 300,
@@ -749,6 +759,8 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
           ),
         ),
       ),
+    );
+      },
     );
   }
 
