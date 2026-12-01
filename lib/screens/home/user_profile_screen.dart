@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import '../../models/user_model.dart';
+import '../../models/event_model.dart';
+import '../../services/event_service.dart';
 
 class UserProfileScreen extends StatelessWidget {
   final UserModel user;
@@ -104,13 +106,29 @@ class UserProfileScreen extends StatelessWidget {
             child: Container(
               color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildStatItem('Katılım', '${user.attendedCount}', textColor, isDark),
-                  _buildStatDivider(),
-                  _buildStatItem('Düzenlenen', '0', textColor, isDark),
-                ],
+              child: StreamBuilder<List<EventModel>>(
+                stream: EventService().getOpenEvents(),
+                builder: (context, snapshot) {
+                  final events = snapshot.data ?? [];
+
+                  final hostedCount =
+                      events.where((e) => e.hostId == user.uid).length;
+
+                  final joinedCount = events
+                      .where((e) =>
+                  e.hostId != user.uid &&
+                      e.approvedUserIds.contains(user.uid))
+                      .length;
+
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _buildStatItem('Katılım', '$joinedCount', textColor, isDark),
+                      _buildStatDivider(),
+                      _buildStatItem('Düzenlenen', '$hostedCount', textColor, isDark),
+                    ],
+                  );
+                },
               ),
             ),
           ),

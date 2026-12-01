@@ -138,13 +138,30 @@ class ProfileScreen extends StatelessWidget {
             child: Container(
               color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
               padding: const EdgeInsets.symmetric(vertical: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
-                children: [
-                  _buildStatItem('Katılım', '${currentUser.attendedCount}', textColor, isDark),
-                  _buildStatDivider(),
-                  _buildStatItem('Düzenlenen', '0', textColor, isDark),
-                ],
+              child: StreamBuilder<List<EventModel>>(
+                stream: EventService().getOpenEvents(),
+                builder: (context, snapshot) {
+                  final events = snapshot.data ?? [];
+
+                  final hostedCount = events
+                      .where((e) => e.hostId == currentUser.uid)
+                      .length;
+
+                  final joinedCount = events
+                      .where((e) =>
+                  e.hostId != currentUser.uid &&
+                      e.approvedUserIds.contains(currentUser.uid))
+                      .length;
+
+                  return Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                    children: [
+                      _buildStatItem('Katılım', '$joinedCount', textColor, isDark),
+                      _buildStatDivider(),
+                      _buildStatItem('Düzenlenen', '$hostedCount', textColor, isDark),
+                    ],
+                  );
+                },
               ),
             ),
           ),
