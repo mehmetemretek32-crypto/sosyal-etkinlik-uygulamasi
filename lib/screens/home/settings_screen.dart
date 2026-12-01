@@ -472,8 +472,6 @@ class _SettingsScreenState extends State<SettingsScreen> {
 
   void _showHelpCenterSheet() {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final messageCtrl = TextEditingController();
-    bool isSending = false;
 
     showModalBottomSheet(
       context: context,
@@ -482,170 +480,18 @@ class _SettingsScreenState extends State<SettingsScreen> {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
       ),
-      builder: (sheetContext) {
-        return StatefulBuilder(
-          builder: (context, setSheetState) {
-            return SafeArea(
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(
-                  20,
-                  14,
-                  20,
-                  MediaQuery.of(context).viewInsets.bottom + 20,
-                ),
-                child: SingleChildScrollView(
-                  child: Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Center(
-                        child: Container(
-                          width: 40,
-                          height: 4,
-                          decoration: BoxDecoration(
-                            color: Colors.grey.shade400,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 16),
-                      const Text(
-                        'Yardım Merkezi',
-                        style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
-                      ),
-                      const SizedBox(height: 12),
-                      const ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        title: Text('Etkinliğe nasıl katılırım?', style: TextStyle(fontWeight: FontWeight.bold)),
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              'Keşfet ekranındaki etkinlik kartında bulunan "Etkinliğe Katıl" veya "Katılım İsteği Gönder" butonuna dokunarak doğrudan katılabilirsin.',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        title: Text('Süresi geçen etkinlikler neden gri?', style: TextStyle(fontWeight: FontWeight.bold)),
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              'Başlangıç saati geçmiş etkinliklerin katılım süresi dolduğu için buton gri renkte görünür ve yeni katılım isteği gönderilemez.',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const ExpansionTile(
-                        tilePadding: EdgeInsets.zero,
-                        title: Text('Etkinlik nasıl oluştururum?', style: TextStyle(fontWeight: FontWeight.bold)),
-                        children: [
-                          Padding(
-                            padding: EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              'Alt menünün ortasındaki "+" butonuna dokunarak kategori, konum, tarih ve kontenjan bilgilerini belirleyip etkinlik oluşturabilirsin.',
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 16),
-                      const Text('Bize Ulaş', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
-                      const SizedBox(height: 8),
-                      TextField(
-                        controller: messageCtrl,
-                        maxLines: 3,
-                        decoration: InputDecoration(
-                          hintText: 'Sorununu veya önerini yaz...',
-                          filled: true,
-                          fillColor: isDark ? const Color(0xFF282828) : Colors.grey.shade100,
-                          border: OutlineInputBorder(
-                            borderRadius: BorderRadius.circular(14),
-                            borderSide: BorderSide.none,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(height: 12),
-                      Row(
-                        children: [
-                          Expanded(
-                            child: OutlinedButton.icon(
-                              onPressed: () async {
-                                final uri = Uri(
-                                  scheme: 'mailto',
-                                  path: 'destek@dorduncu.app',
-                                  queryParameters: {'subject': 'dördünCü Destek Talebi'},
-                                );
-                                if (await canLaunchUrl(uri)) {
-                                  await launchUrl(uri);
-                                } else {
-                                  _showSnackBar('E-posta uygulaması açılamadı.');
-                                }
-                              },
-                              icon: const Icon(Icons.email_outlined, size: 18),
-                              label: const Text('E-posta'),
-                              style: OutlinedButton.styleFrom(
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: ElevatedButton.icon(
-                              style: ElevatedButton.styleFrom(
-                                backgroundColor: _primaryColor,
-                                padding: const EdgeInsets.symmetric(vertical: 12),
-                                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                              ),
-                              onPressed: isSending
-                                  ? null
-                                  : () async {
-                                      final text = messageCtrl.text.trim();
-                                      if (text.isEmpty) {
-                                        _showSnackBar('Lütfen bir mesaj yazın.');
-                                        return;
-                                      }
-                                      setSheetState(() => isSending = true);
-                                      try {
-                                        await _firestore.collection('support_tickets').add({
-                                          'userId': _auth.currentUser?.uid,
-                                          'email': _auth.currentUser?.email,
-                                          'message': text,
-                                          'status': 'open',
-                                          'createdAt': FieldValue.serverTimestamp(),
-                                        });
-                                        if (!sheetContext.mounted) return;
-                                        Navigator.pop(sheetContext);
-                                        _showSnackBar(
-                                          'Destek talebiniz alındı, teşekkürler!',
-                                          backgroundColor: Colors.green,
-                                        );
-                                      } catch (e) {
-                                        setSheetState(() => isSending = false);
-                                        _showSnackBar('Gönderilemedi: $e', backgroundColor: Colors.red);
-                                      }
-                                    },
-                              icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
-                              label: Text(
-                                isSending ? 'Gönderiliyor...' : 'Gönder',
-                                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
-                              ),
-                            ),
-                          ),
-                        ],
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            );
-          },
-        );
-      },
-    ).whenComplete(messageCtrl.dispose);
+      builder: (_) => _HelpCenterSheet(
+        isDark: isDark,
+        primaryColor: _primaryColor,
+        auth: _auth,
+        firestore: _firestore,
+        onShowSnackBar: (msg, {Color? backgroundColor}) {
+          _showSnackBar(msg, backgroundColor: backgroundColor);
+        },
+      ),
+    );
   }
+
 
   void _showTermsDialog() {
     showDialog(
@@ -1023,6 +869,195 @@ class _SettingsScreenState extends State<SettingsScreen> {
       indent: 60,
       endIndent: 16,
       color: isDark ? Colors.white.withValues(alpha: 0.05) : Colors.grey.shade100,
+    );
+  }
+}
+class _HelpCenterSheet extends StatefulWidget {
+  final bool isDark;
+  final Color primaryColor;
+  final FirebaseAuth auth;
+  final FirebaseFirestore firestore;
+  final void Function(String message, {Color? backgroundColor}) onShowSnackBar;
+
+  const _HelpCenterSheet({
+    required this.isDark,
+    required this.primaryColor,
+    required this.auth,
+    required this.firestore,
+    required this.onShowSnackBar,
+  });
+
+  @override
+  State<_HelpCenterSheet> createState() => _HelpCenterSheetState();
+}
+
+class _HelpCenterSheetState extends State<_HelpCenterSheet> {
+  final TextEditingController _messageCtrl = TextEditingController();
+  bool _isSending = false;
+
+  @override
+  void dispose() {
+    _messageCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return SafeArea(
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(
+          20,
+          14,
+          20,
+          MediaQuery.of(context).viewInsets.bottom + 20,
+        ),
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Center(
+                child: Container(
+                  width: 40,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: Colors.grey.shade400,
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              const Text(
+                'Yardım Merkezi',
+                style: TextStyle(fontSize: 22, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 12),
+              const ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text('Etkinliğe nasıl katılırım?', style: TextStyle(fontWeight: FontWeight.bold)),
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'Keşfet ekranındaki etkinlik kartında bulunan "Etkinliğe Katıl" veya "Katılım İsteği Gönder" butonuna dokunarak doğrudan katılabilirsin.',
+                    ),
+                  ),
+                ],
+              ),
+              const ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text('Süresi geçen etkinlikler neden gri?', style: TextStyle(fontWeight: FontWeight.bold)),
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'Başlangıç saati geçmiş etkinliklerin katılım süresi dolduğu için buton gri renkte görünür ve yeni katılım isteği gönderilemez.',
+                    ),
+                  ),
+                ],
+              ),
+              const ExpansionTile(
+                tilePadding: EdgeInsets.zero,
+                title: Text('Etkinlik nasıl oluştururum?', style: TextStyle(fontWeight: FontWeight.bold)),
+                children: [
+                  Padding(
+                    padding: EdgeInsets.only(bottom: 12),
+                    child: Text(
+                      'Alt menünün ortasındaki "+" butonuna dokunarak kategori, konum, tarih ve kontenjan bilgilerini belirleyip etkinlik oluşturabilirsin.',
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 16),
+              const Text('Bize Ulaş', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _messageCtrl,
+                maxLines: 3,
+                decoration: InputDecoration(
+                  hintText: 'Sorununu veya önerini yaz...',
+                  filled: true,
+                  fillColor: widget.isDark ? const Color(0xFF282828) : Colors.grey.shade100,
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(14),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton.icon(
+                      onPressed: () async {
+                        final uri = Uri(
+                          scheme: 'mailto',
+                          path: 'destek@dorduncu.app',
+                          queryParameters: {'subject': 'dördünCü Destek Talebi'},
+                        );
+                        if (await canLaunchUrl(uri)) {
+                          await launchUrl(uri);
+                        } else {
+                          widget.onShowSnackBar('E-posta uygulaması açılamadı.');
+                        }
+                      },
+                      icon: const Icon(Icons.email_outlined, size: 18),
+                      label: const Text('E-posta'),
+                      style: OutlinedButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: ElevatedButton.icon(
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: widget.primaryColor,
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+                      ),
+                      onPressed: _isSending
+                          ? null
+                          : () async {
+                        final text = _messageCtrl.text.trim();
+                        if (text.isEmpty) {
+                          widget.onShowSnackBar('Lütfen bir mesaj yazın.');
+                          return;
+                        }
+                        setState(() => _isSending = true);
+                        try {
+                          await widget.firestore.collection('support_tickets').add({
+                            'userId': widget.auth.currentUser?.uid,
+                            'email': widget.auth.currentUser?.email,
+                            'message': text,
+                            'status': 'open',
+                            'createdAt': FieldValue.serverTimestamp(),
+                          });
+                          if (!mounted) return;
+                          Navigator.pop(context);
+                          widget.onShowSnackBar(
+                            'Destek talebiniz alındı, teşekkürler!',
+                            backgroundColor: Colors.green,
+                          );
+                        } catch (e) {
+                          if (mounted) setState(() => _isSending = false);
+                          widget.onShowSnackBar('Gönderilemedi: $e', backgroundColor: Colors.red);
+                        }
+                      },
+                      icon: const Icon(Icons.send_rounded, color: Colors.white, size: 18),
+                      label: Text(
+                        _isSending ? 'Gönderiliyor...' : 'Gönder',
+                        style: const TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }
