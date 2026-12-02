@@ -6,6 +6,7 @@ import '../../models/event_model.dart';
 import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
 import '../../services/event_service.dart';
+import '../../widgets/event_cover_image.dart';
 import 'event_detail_screen.dart';
 
 class HomeScreen extends StatefulWidget {
@@ -217,7 +218,14 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: _buildEventImage(event.category, width: 80, height: 80),
+                  child: EventCoverImage(
+                    imageUrl: event.coverImage,
+                    category: event.category,
+                    width: 80,
+                    height: 80,
+                    cacheWidth: 300,
+                    fallbackIconSize: 28,
+                  ),
                 ),
                 const SizedBox(width: 16),
                 Expanded(
@@ -269,7 +277,14 @@ class _HomeScreenState extends State<HomeScreen> {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(14),
-                  child: _buildEventImage(event.category, width: 64, height: 64),
+                  child: EventCoverImage(
+                    imageUrl: event.coverImage,
+                    category: event.category,
+                    width: 64,
+                    height: 64,
+                    cacheWidth: 250,
+                    fallbackIconSize: 24,
+                  ),
                 ),
                 const SizedBox(width: 14),
                 Expanded(
@@ -326,47 +341,4 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
-  Widget _buildEventImage(String category, {required double height, double? width}) {
-    final cat = category.toLowerCase();
-    String url = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=800&q=80';
-    IconData fallbackIcon = Icons.celebration_rounded;
-
-    if (cat.contains('spor') || cat.contains('futbol')) {
-      url = 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=800&q=80';
-      fallbackIcon = Icons.fitness_center_rounded;
-    } else if (cat.contains('müzik') || cat.contains('konser')) {
-      url = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=800&q=80';
-      fallbackIcon = Icons.music_note_rounded;
-    } else if (cat.contains('eğitim') || cat.contains('seminer')) {
-      url = 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=800&q=80';
-      fallbackIcon = Icons.school_rounded;
-    } else if (cat.contains('oyun')) {
-      url = 'https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=800&q=80';
-      fallbackIcon = Icons.sports_esports_rounded;
-    } else if (cat.contains('yemek') || cat.contains('kahve')) {
-      url = 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=800&q=80';
-      fallbackIcon = Icons.restaurant_rounded;
-    }
-
-    return Image.network(
-      url,
-      height: height,
-      width: width ?? double.infinity,
-      fit: BoxFit.cover,
-      errorBuilder: (context, error, stackTrace) {
-        return Container(
-          height: height,
-          width: width ?? double.infinity,
-          decoration: BoxDecoration(
-            gradient: LinearGradient(
-              colors: [_primaryColor, _primaryColor.withOpacity(0.7)],
-              begin: Alignment.topLeft,
-              end: Alignment.bottomRight,
-            ),
-          ),
-          child: Center(child: Icon(fallbackIcon, color: Colors.white70, size: 28)),
-        );
-      },
-    );
-  }
 }

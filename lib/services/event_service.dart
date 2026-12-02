@@ -113,6 +113,47 @@ class EventService {
     });
   }
 
+  // Yönetici tarafından katılımcıyı etkinlikten çıkar
+  Future<void> removeParticipant(String eventId, String userId, {String? eventTitle}) async {
+    final docRef = _firestore.collection('events').doc(eventId);
+    bool wasRemoved = false;
+    String resolvedTitle = eventTitle ?? 'Etkinlik';
+
+    await _firestore.runTransaction((transaction) async {
+      final snapshot = await transaction.get(docRef);
+      if (!snapshot.exists || snapshot.data() == null) {
+        return;
+      }
+
+      final event = EventModel.fromMap(snapshot.data()!, snapshot.id);
+      if (event.title.isNotEmpty) {
+        resolvedTitle = event.title;
+      }
+
+      if (event.approvedUserIds.contains(userId) && event.hostId != userId) {
+        wasRemoved = true;
+        transaction.update(docRef, {
+          'approvedUserIds': FieldValue.arrayRemove([userId]),
+          'currentCount': FieldValue.increment(-1),
+        });
+      }
+    });
+
+    if (wasRemoved) {
+      final removedMsg = '"$resolvedTitle" etkinliğinin yöneticisi seni listeden çıkardı.';
+      await _firestore.collection('notifications').add({
+        'toUserId': userId,
+        'title': 'Etkinlikten Çıkarıldın',
+        'message': removedMsg,
+        'body': removedMsg,
+        'eventId': eventId,
+        'type': 'removed_from_event',
+        'isRead': false,
+        'createdAt': FieldValue.serverTimestamp(),
+      });
+    }
+  }
+
   // --- EKSİK OLAN ONAY VE RED SİSTEMİ FONKSİYONLARI ---
 
   // Kurucuya ait olan ve onay bekleyen kullanıcısı olan etkinlikleri getir

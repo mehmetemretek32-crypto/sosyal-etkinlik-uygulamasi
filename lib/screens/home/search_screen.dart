@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
 import '../../services/event_service.dart';
+import '../../widgets/event_cover_image.dart';
 import 'event_detail_screen.dart';
 import 'events_map_screen.dart';
 
@@ -502,15 +503,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final isFull = seatsLeft <= 0;
     final isExpired = event.isExpired;
 
-    // YENİ GÜVENLİ RESİM SEÇİCİ (NoSuchMethodError Çözümü)
-    String? imageUrl;
-    try {
-      // Eğer modelinde coverImage varsa onu almaya çalış
-      // ignore: avoid_dynamic_calls
-      imageUrl = (event as dynamic).coverImage;
-    } catch (_) {
-      // Modelde henüz yoksa yerel resmi kullanmak için null bırak
-    }
+    final imageUrl = event.coverImage;
 
     return GestureDetector(
       onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => EventDetailScreen(event: event, currentUser: widget.currentUser))),
@@ -533,15 +526,16 @@ class _SearchScreenState extends State<SearchScreen> {
                           ? const ColorFilter.mode(Colors.grey, BlendMode.saturation)
                           : const ColorFilter.mode(Colors.transparent, BlendMode.multiply),
                       child: imageUrl != null && imageUrl.startsWith('http')
-                          ? Image.network(
-                        imageUrl,
-                        fit: BoxFit.cover,
-                        errorBuilder: (context, error, stackTrace) => Image.asset(_getImageForCategory(event.category), fit: BoxFit.cover),
-                      )
+                          ? EventCoverImage(
+                              imageUrl: imageUrl,
+                              category: event.category,
+                              cacheWidth: 600,
+                              fallbackAssetPath: _getImageForCategory(event.category),
+                            )
                           : Image.asset(
-                        _getImageForCategory(event.category),
-                        fit: BoxFit.cover,
-                      ),
+                              _getImageForCategory(event.category),
+                              fit: BoxFit.cover,
+                            ),
                     ),
 
                     DecoratedBox(
@@ -670,16 +664,24 @@ class _SearchScreenState extends State<SearchScreen> {
               children: [
                 _buildAttendeesAvatars(event.currentCount, isDark),
                 const SizedBox(width: 10),
-                Text(
-                  '${event.currentCount} kişi gidiyor',
-                  style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87),
+                Expanded(
+                  child: Text(
+                    '${event.currentCount} kişi gidiyor',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black87),
+                  ),
                 ),
+                const SizedBox(width: 8),
+                _buildCardJoinButton(event, isDark),
               ],
             ),
 
-            const SizedBox(height: 12),
-
-            _buildCardJoinButton(event, isDark),
+            const SizedBox(height: 16),
+            Divider(
+              height: 1,
+              color: isDark ? Colors.white10 : Colors.grey.shade200,
+            ),
           ],
         ),
       ),

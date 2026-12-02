@@ -11,8 +11,14 @@ import 'event_detail_screen.dart';
 class EventChatScreen extends StatefulWidget {
   final EventModel event;
   final UserModel currentUser;
+  final bool openedFromDetail;
 
-  const EventChatScreen({super.key, required this.event, required this.currentUser});
+  const EventChatScreen({
+    super.key,
+    required this.event,
+    required this.currentUser,
+    this.openedFromDetail = false,
+  });
 
   @override
   State<EventChatScreen> createState() => _EventChatScreenState();
@@ -209,6 +215,22 @@ class _EventChatScreenState extends State<EventChatScreen> {
     });
   }
 
+  void _goToEventDetail() {
+    if (widget.openedFromDetail) {
+      Navigator.pop(context);
+      return;
+    }
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(
+        builder: (_) => EventDetailScreen(
+          event: widget.event,
+          currentUser: widget.currentUser,
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -216,30 +238,39 @@ class _EventChatScreenState extends State<EventChatScreen> {
     return Scaffold(
       backgroundColor: isDark ? const Color(0xFF121212) : const Color(0xFFF8F5F3),
       appBar: AppBar(
-        title: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(widget.event.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold), maxLines: 1, overflow: TextOverflow.ellipsis),
-            Text('Grup Sohbeti', style: TextStyle(fontSize: 12, color: isDark ? Colors.white60 : Colors.black54)),
-          ],
+        leading: IconButton(
+          icon: const Icon(Icons.arrow_back_ios_new_rounded),
+          tooltip: 'Etkinliğe Git',
+          onPressed: _goToEventDetail,
+        ),
+        title: GestureDetector(
+          onTap: _goToEventDetail,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                widget.event.title,
+                style: const TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              Text(
+                'Grup Sohbeti • ${DateFormat('d MMM HH:mm', 'tr').format(widget.event.eventDate)}',
+                style: TextStyle(fontSize: 12, color: isDark ? Colors.white60 : Colors.black54),
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+            ],
+          ),
         ),
         elevation: 0,
+        foregroundColor: isDark ? Colors.white : Colors.black87,
         backgroundColor: isDark ? const Color(0xFF1E1E1E) : Colors.white,
         actions: [
           IconButton(
             icon: const Icon(Icons.people_alt_outlined),
             tooltip: 'Katılımcılar ve Detay',
-            onPressed: () {
-              Navigator.push(
-                context,
-                MaterialPageRoute(
-                  builder: (_) => EventDetailScreen(
-                    event: widget.event,
-                    currentUser: widget.currentUser,
-                  ),
-                ),
-              );
-            },
+            onPressed: _goToEventDetail,
           ),
         ],
       ),

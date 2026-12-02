@@ -1,10 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
 import '../../services/event_service.dart';
+import '../../widgets/event_cover_image.dart';
 import 'event_requests_screen.dart';
 import 'event_chat_screen.dart';
 import 'event_location_map_screen.dart';
@@ -31,11 +33,72 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   bool _isLoading = false;
 
   late EventModel _currentEvent;
+  late final Stream<DocumentSnapshot> _eventStream;
+  String _loadedParticipantsKey = '';
+  List<UserModel> _cachedParticipants = [];
+  bool _isLoadingParticipants = false;
 
   @override
   void initState() {
     super.initState();
     _currentEvent = widget.event;
+    _eventStream = FirebaseFirestore.instance.collection('events').doc(widget.event.id).snapshots();
+    _syncParticipants(_currentEvent.approvedUserIds);
+  }
+
+  Future<List<UserModel>> _fetchUsersByIds(List<String> userIds) async {
+    final uniqueIds = userIds.toSet().toList();
+    if (uniqueIds.isEmpty) return [];
+
+    final List<UserModel> loaded = [];
+    for (var i = 0; i < uniqueIds.length; i += 10) {
+      final chunk = uniqueIds.sublist(i, (i + 10 > uniqueIds.length) ? uniqueIds.length : i + 10);
+      final snap = await FirebaseFirestore.instance
+          .collection('users')
+          .where(FieldPath.documentId, whereIn: chunk)
+          .get();
+      for (final doc in snap.docs) {
+        loaded.add(UserModel.fromMap(doc.data(), doc.id));
+      }
+    }
+    return loaded;
+  }
+
+  Future<void> _syncParticipants(List<String> userIds) async {
+    final uniqueIds = userIds.toSet().toList();
+    final key = uniqueIds.join(',');
+    if (key == _loadedParticipantsKey) return;
+    _loadedParticipantsKey = key;
+
+    if (uniqueIds.isEmpty) {
+      if (mounted) {
+        setState(() {
+          _cachedParticipants = [];
+          _isLoadingParticipants = false;
+        });
+      }
+      return;
+    }
+
+    if (mounted && _cachedParticipants.isEmpty && WidgetsBinding.instance.schedulerPhase != SchedulerPhase.persistentCallbacks) {
+      setState(() => _isLoadingParticipants = true);
+    } else {
+      _isLoadingParticipants = _cachedParticipants.isEmpty;
+    }
+
+    try {
+      final loaded = await _fetchUsersByIds(uniqueIds);
+      if (mounted) {
+        setState(() {
+          _cachedParticipants = loaded;
+          _isLoadingParticipants = false;
+        });
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() => _isLoadingParticipants = false);
+      }
+    }
   }
 
   Future<void> _joinEvent() async {
@@ -136,7 +199,7 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   leading: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: Colors.blue.withOpacity(0.1), shape: BoxShape.circle), child: const Icon(Icons.chat_bubble_outline_rounded, color: Colors.blue)),
                   title: Text('Grup Sohbetini Aç', style: TextStyle(fontWeight: FontWeight.bold, color: isDark ? Colors.white : Colors.black)),
                   trailing: Icon(Icons.chevron_right_rounded, color: Colors.grey.shade400),
-                  onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => EventChatScreen(event: _currentEvent, currentUser: widget.currentUser))); },
+                  onTap: () { Navigator.pop(context); Navigator.push(context, MaterialPageRoute(builder: (_) => EventChatScreen(event: _currentEvent, currentUser: widget.currentUser, openedFromDetail: true))); },
                 ),
                 ListTile(
                   leading: Container(padding: const EdgeInsets.all(10), decoration: BoxDecoration(color: _primaryColor.withOpacity(0.1), shape: BoxShape.circle), child: Icon(Icons.group_add_rounded, color: _primaryColor)),
@@ -160,43 +223,13 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
   }
 
   Widget _buildHeaderImage(String category, double height) {
-    final cat = category.toLowerCase();
-    String url = 'https://images.unsplash.com/photo-1514525253161-7a46d19cd819?auto=format&fit=crop&w=1200&q=80';
-    IconData fallbackIcon = Icons.celebration_rounded;
-
-    if (cat.contains('spor') || cat.contains('futbol')) {
-      url = 'https://images.unsplash.com/photo-1461896836934-ffe607ba8211?auto=format&fit=crop&w=1200&q=80';
-      fallbackIcon = Icons.fitness_center_rounded;
-    } else if (cat.contains('müzik') || cat.contains('konser')) {
-      url = 'https://images.unsplash.com/photo-1511671782779-c97d3d27a1d4?auto=format&fit=crop&w=1200&q=80';
-      fallbackIcon = Icons.music_note_rounded;
-    } else if (cat.contains('eğitim') || cat.contains('seminer')) {
-      url = 'https://images.unsplash.com/photo-1523240795612-9a054b0db644?auto=format&fit=crop&w=1200&q=80';
-      fallbackIcon = Icons.school_rounded;
-    } else if (cat.contains('oyun')) {
-      url = 'https://images.unsplash.com/photo-1511512578047-dfb367046420?auto=format&fit=crop&w=1200&q=80';
-      fallbackIcon = Icons.sports_esports_rounded;
-    } else if (cat.contains('yemek') || cat.contains('kahve')) {
-      url = 'https://images.unsplash.com/photo-1555396273-367ea4eb4db5?auto=format&fit=crop&w=1200&q=80';
-      fallbackIcon = Icons.restaurant_rounded;
-    }
-
-    return Image.network(
-      url,
+    return EventCoverImage(
+      imageUrl: _currentEvent.coverImage,
+      category: category,
       height: height,
       width: double.infinity,
-      fit: BoxFit.cover,
-      errorBuilder: (_, __, ___) => Container(
-        height: height,
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [_primaryColor, _primaryColor.withOpacity(0.7)],
-            begin: Alignment.topLeft,
-            end: Alignment.bottomRight,
-          ),
-        ),
-        child: Center(child: Icon(fallbackIcon, color: Colors.white70, size: 50)),
-      ),
+      cacheWidth: 900,
+      fallbackIconSize: 50,
     );
   }
 
@@ -254,217 +287,279 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     }
   }
 
+  Future<void> _confirmAndRemoveParticipant(BuildContext sheetContext, UserModel user, EventModel liveEvent) async {
+    final confirm = await showDialog<bool>(
+      context: sheetContext,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('Katılımcıyı Çıkar'),
+        content: Text('${user.fullName} isimli kullanıcıyı etkinlikten çıkarmak istediğine emin misin?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx, false),
+            child: const Text('İptal'),
+          ),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
+            onPressed: () => Navigator.pop(dialogCtx, true),
+            child: const Text('Çıkar', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    );
+
+    if (confirm != true) return;
+
+    try {
+      await _eventService.removeParticipant(
+        liveEvent.id,
+        user.uid,
+        eventTitle: liveEvent.title,
+      );
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('${user.fullName} etkinlikten çıkarıldı.')),
+        );
+      }
+    } catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text('Çıkarma işlemi başarısız: $e'), backgroundColor: Colors.red),
+        );
+      }
+    }
+  }
+
   void _showParticipantsBottomSheet(BuildContext context, Color textColor, Color bgColor, bool isDark) {
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (ctx) {
-        return Container(
-          height: MediaQuery.of(context).size.height * 0.75,
-          decoration: BoxDecoration(
-            color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Center(
-                child: Container(
-                  margin: const EdgeInsets.only(top: 12, bottom: 8),
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey.withValues(alpha: 0.3),
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
+        return StreamBuilder<DocumentSnapshot>(
+          stream: _eventStream,
+          builder: (sheetCtx, eventSnapshot) {
+            final liveEvent = (eventSnapshot.hasData &&
+                    eventSnapshot.data!.exists &&
+                    eventSnapshot.data!.data() != null)
+                ? EventModel.fromMap(
+                    eventSnapshot.data!.data()! as Map<String, dynamic>,
+                    eventSnapshot.data!.id,
+                  )
+                : _currentEvent;
+            final isViewerHost = widget.currentUser.uid == liveEvent.hostId;
+            final participantIds = {liveEvent.hostId, ...liveEvent.approvedUserIds}.toList();
+
+            return Container(
+              height: MediaQuery.of(context).size.height * 0.75,
+              decoration: BoxDecoration(
+                color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
               ),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      margin: const EdgeInsets.only(top: 12, bottom: 8),
+                      width: 40,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: Colors.grey.withValues(alpha: 0.3),
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
-                        Text(
-                          'Etkinlik Katılımcıları',
-                          style: TextStyle(
-                            fontSize: 20,
-                            fontWeight: FontWeight.w900,
-                            color: textColor,
-                          ),
+                        Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Etkinlik Katılımcıları',
+                              style: TextStyle(
+                                fontSize: 20,
+                                fontWeight: FontWeight.w900,
+                                color: textColor,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              '${liveEvent.approvedUserIds.length} kişi onaylı katılıyor',
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: Colors.grey.shade500,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ],
                         ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${_currentEvent.approvedUserIds.length} kişi onaylı katılıyor',
-                          style: TextStyle(
-                            fontSize: 13,
-                            color: Colors.grey.shade500,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        IconButton(
+                          icon: Icon(Icons.close_rounded, color: textColor),
+                          onPressed: () => Navigator.pop(ctx),
                         ),
                       ],
                     ),
-                    IconButton(
-                      icon: Icon(Icons.close_rounded, color: textColor),
-                      onPressed: () => Navigator.pop(ctx),
-                    ),
-                  ],
-                ),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: FutureBuilder<List<DocumentSnapshot>>(
-                  future: Future.wait(
-                    {_currentEvent.hostId, ..._currentEvent.approvedUserIds}
-                        .map((uid) => FirebaseFirestore.instance.collection('users').doc(uid).get()),
                   ),
-                  builder: (context, snapshot) {
-                    if (snapshot.connectionState == ConnectionState.waiting) {
-                      return Center(child: CircularProgressIndicator(color: _primaryColor));
-                    }
-                    final docs = (snapshot.data ?? []).where((d) => d.exists && d.data() != null).toList();
+                  const Divider(height: 1),
+                  Expanded(
+                    child: FutureBuilder<List<UserModel>>(
+                      future: _fetchUsersByIds(participantIds),
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState == ConnectionState.waiting && !snapshot.hasData) {
+                          return Center(child: CircularProgressIndicator(color: _primaryColor));
+                        }
+                        final users = snapshot.data ?? [];
 
-                    if (docs.isEmpty) {
-                      return Center(
-                        child: Text(
-                          'Henüz katılımcı bulunmuyor.',
-                          style: TextStyle(color: Colors.grey.shade500),
-                        ),
-                      );
-                    }
+                        if (users.isEmpty) {
+                          return Center(
+                            child: Text(
+                              'Henüz katılımcı bulunmuyor.',
+                              style: TextStyle(color: Colors.grey.shade500),
+                            ),
+                          );
+                        }
 
-                    return ListView.separated(
-                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                      itemCount: docs.length,
-                      separatorBuilder: (_, __) => const SizedBox(height: 8),
-                      itemBuilder: (context, index) {
-                        final uDoc = docs[index];
-                        final user = UserModel.fromMap(uDoc.data() as Map<String, dynamic>, uDoc.id);
-                        final isHostUser = user.uid == _currentEvent.hostId;
-                        final isMe = user.uid == widget.currentUser.uid;
+                        return ListView.separated(
+                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                          itemCount: users.length,
+                          separatorBuilder: (_, _) => const SizedBox(height: 8),
+                          itemBuilder: (context, index) {
+                            final user = users[index];
+                            final isHostUser = user.uid == liveEvent.hostId;
+                            final isMe = user.uid == widget.currentUser.uid;
+                            final canRemove = isViewerHost && !isHostUser;
 
-                        return Material(
-                          color: Colors.transparent,
-                          child: InkWell(
-                            borderRadius: BorderRadius.circular(16),
-                            onTap: () {
-                              Navigator.pop(ctx);
-                              _openUserProfile(user);
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                              decoration: BoxDecoration(
-                                color: isDark ? const Color(0xFF252525) : Colors.grey.shade50,
+                            return Material(
+                              color: Colors.transparent,
+                              child: InkWell(
                                 borderRadius: BorderRadius.circular(16),
-                                border: Border.all(color: isDark ? Colors.white10 : Colors.grey.shade200),
-                              ),
-                              child: Row(
-                                children: [
-                                  CircleAvatar(
-                                    radius: 24,
-                                    backgroundColor: _primaryColor.withValues(alpha: 0.15),
-                                    child: Text(
-                                      user.fullName.isNotEmpty ? user.fullName[0].toUpperCase() : '?',
-                                      style: TextStyle(
-                                        color: _primaryColor,
-                                        fontWeight: FontWeight.w900,
-                                        fontSize: 18,
-                                      ),
-                                    ),
+                                onTap: () {
+                                  Navigator.pop(ctx);
+                                  _openUserProfile(user);
+                                },
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                                  decoration: BoxDecoration(
+                                    color: isDark ? const Color(0xFF252525) : Colors.grey.shade50,
+                                    borderRadius: BorderRadius.circular(16),
+                                    border: Border.all(color: isDark ? Colors.white10 : Colors.grey.shade200),
                                   ),
-                                  const SizedBox(width: 14),
-                                  Expanded(
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
+                                  child: Row(
+                                    children: [
+                                      CircleAvatar(
+                                        radius: 24,
+                                        backgroundColor: _primaryColor.withValues(alpha: 0.15),
+                                        child: Text(
+                                          user.fullName.isNotEmpty ? user.fullName[0].toUpperCase() : '?',
+                                          style: TextStyle(
+                                            color: _primaryColor,
+                                            fontWeight: FontWeight.w900,
+                                            fontSize: 18,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(width: 14),
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment: CrossAxisAlignment.start,
                                           children: [
-                                            Flexible(
-                                              child: Text(
-                                                user.fullName,
-                                                style: TextStyle(
-                                                  fontWeight: FontWeight.w800,
-                                                  fontSize: 15,
-                                                  color: textColor,
+                                            Row(
+                                              children: [
+                                                Flexible(
+                                                  child: Text(
+                                                    user.fullName,
+                                                    style: TextStyle(
+                                                      fontWeight: FontWeight.w800,
+                                                      fontSize: 15,
+                                                      color: textColor,
+                                                    ),
+                                                    maxLines: 1,
+                                                    overflow: TextOverflow.ellipsis,
+                                                  ),
                                                 ),
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                              ),
+                                                if (isHostUser) ...[
+                                                  const SizedBox(width: 6),
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                    decoration: BoxDecoration(
+                                                      color: _primaryColor.withValues(alpha: 0.15),
+                                                      borderRadius: BorderRadius.circular(8),
+                                                    ),
+                                                    child: Text(
+                                                      'Düzenleyen',
+                                                      style: TextStyle(
+                                                        fontSize: 10,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: _primaryColor,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                                if (isMe) ...[
+                                                  const SizedBox(width: 6),
+                                                  Container(
+                                                    padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                                    decoration: BoxDecoration(
+                                                      color: Colors.green.withValues(alpha: 0.15),
+                                                      borderRadius: BorderRadius.circular(8),
+                                                    ),
+                                                    child: const Text(
+                                                      'Sen',
+                                                      style: TextStyle(
+                                                        fontSize: 10,
+                                                        fontWeight: FontWeight.bold,
+                                                        color: Colors.green,
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
+                                              ],
                                             ),
-                                            if (isHostUser) ...[
-                                              const SizedBox(width: 6),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                decoration: BoxDecoration(
-                                                  color: _primaryColor.withValues(alpha: 0.15),
-                                                  borderRadius: BorderRadius.circular(8),
-                                                ),
-                                                child: Text(
-                                                  'Düzenleyen',
-                                                  style: TextStyle(
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: _primaryColor,
-                                                  ),
-                                                ),
+                                            const SizedBox(height: 3),
+                                            Text(
+                                              user.department.isNotEmpty
+                                                  ? '${user.department} • ${user.grade}. Sınıf'
+                                                  : 'Öğrenci',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: Colors.grey.shade500,
+                                                fontWeight: FontWeight.w500,
                                               ),
-                                            ],
-                                            if (isMe) ...[
-                                              const SizedBox(width: 6),
-                                              Container(
-                                                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                                decoration: BoxDecoration(
-                                                  color: Colors.green.withValues(alpha: 0.15),
-                                                  borderRadius: BorderRadius.circular(8),
-                                                ),
-                                                child: const Text(
-                                                  'Sen',
-                                                  style: TextStyle(
-                                                    fontSize: 10,
-                                                    fontWeight: FontWeight.bold,
-                                                    color: Colors.green,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
+                                              maxLines: 1,
+                                              overflow: TextOverflow.ellipsis,
+                                            ),
                                           ],
                                         ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          user.department.isNotEmpty
-                                              ? '${user.department} • ${user.grade}. Sınıf'
-                                              : 'Öğrenci',
-                                          style: TextStyle(
-                                            fontSize: 12,
-                                            color: Colors.grey.shade500,
-                                            fontWeight: FontWeight.w500,
-                                          ),
-                                          maxLines: 1,
-                                          overflow: TextOverflow.ellipsis,
+                                      ),
+                                      if (canRemove)
+                                        IconButton(
+                                          tooltip: 'Etkinlikten Çıkar',
+                                          icon: const Icon(Icons.person_remove_rounded, color: Colors.redAccent, size: 22),
+                                          onPressed: () => _confirmAndRemoveParticipant(sheetCtx, user, liveEvent),
+                                        )
+                                      else
+                                        Icon(
+                                          Icons.chevron_right_rounded,
+                                          color: Colors.grey.shade400,
+                                          size: 22,
                                         ),
-                                      ],
-                                    ),
+                                    ],
                                   ),
-                                  Icon(
-                                    Icons.chevron_right_rounded,
-                                    color: Colors.grey.shade400,
-                                    size: 22,
-                                  ),
-                                ],
+                                ),
                               ),
-                            ),
-                          ),
+                            );
+                          },
                         );
                       },
-                    );
-                  },
-                ),
+                    ),
+                  ),
+                ],
               ),
-            ],
-          ),
+            );
+          },
         );
       },
     );
@@ -477,13 +572,19 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
     final bgColor = isDark ? const Color(0xFF151112) : Colors.white;
 
     return StreamBuilder<DocumentSnapshot>(
-      stream: FirebaseFirestore.instance.collection('events').doc(widget.event.id).snapshots(),
+      stream: _eventStream,
       builder: (context, snapshot) {
         if (snapshot.hasData && snapshot.data!.exists && snapshot.data!.data() != null) {
           _currentEvent = EventModel.fromMap(
             snapshot.data!.data()! as Map<String, dynamic>,
             snapshot.data!.id,
           );
+          final nextKey = _currentEvent.approvedUserIds.toSet().join(',');
+          if (nextKey != _loadedParticipantsKey) {
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (mounted) _syncParticipants(_currentEvent.approvedUserIds);
+            });
+          }
         }
 
         final isHost = _currentEvent.hostId == widget.currentUser.uid;
@@ -635,69 +736,60 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
                   ),
                   const SizedBox(height: 12),
 
-                  FutureBuilder<List<DocumentSnapshot>>(
-                    future: Future.wait(
-                      _currentEvent.approvedUserIds.map((uid) => FirebaseFirestore.instance.collection('users').doc(uid).get()),
-                    ),
-                    builder: (context, snapshot) {
-                      if (!snapshot.hasData) return const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()));
-                      final users = snapshot.data!;
-                      if (users.isEmpty) {
-                        return Padding(
-                          padding: const EdgeInsets.symmetric(vertical: 8.0),
-                          child: Text('Henüz katılan olmadı.', style: TextStyle(color: Colors.grey.shade500, fontStyle: FontStyle.italic)),
-                        );
-                      }
-                      return SizedBox(
-                        height: 72,
-                        child: ListView.builder(
-                          scrollDirection: Axis.horizontal,
-                          itemCount: users.length,
-                          itemBuilder: (context, index) {
-                            final uDoc = users[index];
-                            if (!uDoc.exists || uDoc.data() == null) return const SizedBox.shrink();
-                            final user = UserModel.fromMap(uDoc.data() as Map<String, dynamic>, uDoc.id);
-                            final name = user.fullName.isNotEmpty ? user.fullName : '?';
-                            final firstName = name.split(' ').first;
+                  if (_isLoadingParticipants && _cachedParticipants.isEmpty)
+                    const Center(child: Padding(padding: EdgeInsets.all(12), child: CircularProgressIndicator()))
+                  else if (_cachedParticipants.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 8.0),
+                      child: Text('Henüz katılan olmadı.', style: TextStyle(color: Colors.grey.shade500, fontStyle: FontStyle.italic)),
+                    )
+                  else
+                    SizedBox(
+                      height: 72,
+                      child: ListView.builder(
+                        scrollDirection: Axis.horizontal,
+                        itemCount: _cachedParticipants.length,
+                        itemBuilder: (context, index) {
+                          final user = _cachedParticipants[index];
+                          final name = user.fullName.isNotEmpty ? user.fullName : '?';
+                          final firstName = name.split(' ').first;
 
-                            return GestureDetector(
-                              onTap: () => _openUserProfile(user),
-                              child: Container(
-                                margin: const EdgeInsets.only(right: 14),
-                                child: Column(
-                                  children: [
-                                    CircleAvatar(
-                                      radius: 22,
-                                      backgroundColor: _primaryColor.withValues(alpha: 0.15),
-                                      child: Text(
-                                        name[0].toUpperCase(),
-                                        style: TextStyle(color: _primaryColor, fontWeight: FontWeight.bold, fontSize: 16),
-                                      ),
+                          return GestureDetector(
+                            onTap: () => _openUserProfile(user),
+                            child: Container(
+                              margin: const EdgeInsets.only(right: 14),
+                              child: Column(
+                                children: [
+                                  CircleAvatar(
+                                    radius: 22,
+                                    backgroundColor: _primaryColor.withValues(alpha: 0.15),
+                                    child: Text(
+                                      name[0].toUpperCase(),
+                                      style: TextStyle(color: _primaryColor, fontWeight: FontWeight.bold, fontSize: 16),
                                     ),
-                                    const SizedBox(height: 4),
-                                    SizedBox(
-                                      width: 54,
-                                      child: Text(
-                                        firstName,
-                                        textAlign: TextAlign.center,
-                                        style: TextStyle(
-                                          fontSize: 11,
-                                          color: isDark ? Colors.white70 : Colors.black87,
-                                          fontWeight: FontWeight.w600,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
+                                  ),
+                                  const SizedBox(height: 4),
+                                  SizedBox(
+                                    width: 54,
+                                    child: Text(
+                                      firstName,
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        fontSize: 11,
+                                        color: isDark ? Colors.white70 : Colors.black87,
+                                        fontWeight: FontWeight.w600,
                                       ),
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
                                     ),
-                                  ],
-                                ),
+                                  ),
+                                ],
                               ),
-                            );
-                          },
-                        ),
-                      );
-                    },
-                  ),
+                            ),
+                          );
+                        },
+                      ),
+                    ),
 
                   const SizedBox(height: 100),
                 ],
@@ -770,7 +862,11 @@ class _EventDetailScreenState extends State<EventDetailScreen> {
       onPressed: () => Navigator.push(
         context,
         MaterialPageRoute(
-          builder: (_) => EventChatScreen(event: _currentEvent, currentUser: widget.currentUser),
+          builder: (_) => EventChatScreen(
+            event: _currentEvent,
+            currentUser: widget.currentUser,
+            openedFromDetail: true,
+          ),
         ),
       ),
       icon: Icon(Icons.chat_bubble_outline_rounded, color: _primaryColor, size: 28),

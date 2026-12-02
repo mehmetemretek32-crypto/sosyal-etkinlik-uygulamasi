@@ -5,6 +5,7 @@ import 'package:geolocator/geolocator.dart'; // YENİ: Konum paketi
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
 import '../../services/event_service.dart';
+import '../../widgets/event_cover_image.dart';
 import 'event_detail_screen.dart';
 
 class EventsMapScreen extends StatefulWidget {
@@ -402,14 +403,13 @@ class _EventsMapScreenState extends State<EventsMapScreen> with TickerProviderSt
               ),
               child: ClipRRect(
                 borderRadius: const BorderRadius.horizontal(left: Radius.circular(24)),
-                child: Image.network(
-                  (event.coverImage != null && event.coverImage!.isNotEmpty)
-                      ? event.coverImage!
-                      : 'https://images.unsplash.com/photo-1492684223066-81342ee5ff30?w=600&q=80',
+                child: EventCoverImage(
+                  imageUrl: event.coverImage,
+                  category: event.category,
                   width: 110,
                   height: 150,
-                  fit: BoxFit.cover,
-                  errorBuilder: (context, error, stackTrace) => Container(color: Colors.grey.shade300, child: const Icon(Icons.broken_image, color: Colors.grey)),
+                  cacheWidth: 400,
+                  fallbackIconSize: 30,
                 ),
               ),
             ),

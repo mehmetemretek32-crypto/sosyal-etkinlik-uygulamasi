@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import '../../models/event_model.dart';
 import '../../models/user_model.dart';
+import '../../services/event_service.dart';
 
 class ManageEventScreen extends StatefulWidget {
   final EventModel event;
@@ -93,23 +94,11 @@ class _ManageEventScreenState extends State<ManageEventScreen> {
     if (confirm != true) return;
 
     try {
-      // Katılımcıyı etkinlik listesinden çıkar
-      await FirebaseFirestore.instance.collection('events').doc(widget.event.id).update({
-        'approvedUserIds': FieldValue.arrayRemove([userId])
-      });
-
-      // İsteğe bağlı: Çıkarılan kişiye bildirim gönderebilirsin
-      final removedMsg = '"${widget.event.title}" etkinliğinin yöneticisi seni listeden çıkardı.';
-      await FirebaseFirestore.instance.collection('notifications').add({
-        'toUserId': userId,
-        'title': 'Etkinlikten Çıkarıldın',
-        'message': removedMsg,
-        'body': removedMsg,
-        'eventId': widget.event.id,
-        'type': 'removed_from_event',
-        'isRead': false,
-        'createdAt': FieldValue.serverTimestamp(),
-      });
+      await EventService().removeParticipant(
+        widget.event.id,
+        userId,
+        eventTitle: widget.event.title,
+      );
 
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
